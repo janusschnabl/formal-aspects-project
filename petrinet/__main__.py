@@ -175,14 +175,11 @@ def _prune_pipeline(net: PetriNet, args, labels, conversion: agentnet.Conversion
             )
         pruned = net.without_transitions(dead)
         report["after"] = {"places": len(pruned.places), "transitions": len(pruned.transitions), "arcs": len(pruned.arcs)}
-        pruned_dot = to_dot(pruned, transition_labels=labels, place_groups=place_groups)
-        # Finish rendering before replacing any previous pruned artifacts.
-        pruned_svg = render_svg(pruned_dot, graphviz_bin=args.graphviz)
-        files = {
-            f"{args.pipeline}-pruned.net": tina.to_tina(pruned),
-            f"{args.pipeline}-pruned.dot": pruned_dot,
-            f"{args.pipeline}-pruned.svg": pruned_svg,
-        }
+        files = {f"{args.pipeline}-pruned.net": tina.to_tina(pruned)}
+        if not args.no_graphviz:
+            pruned_dot = to_dot(pruned, transition_labels=labels, place_groups=place_groups)
+            files[f"{args.pipeline}-pruned.dot"] = pruned_dot
+            files[f"{args.pipeline}-pruned.svg"] = render_svg(pruned_dot, graphviz_bin=args.graphviz)
         for destination, content in files.items():
             Path(destination).write_text(content, encoding="utf-8")
         report["status"] = "complete"
@@ -209,10 +206,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--raw-render", metavar="PREFIX", help="parse and draw only the agent model as DOT and SVG; requires --agentnet")
     ap.add_argument("--render", metavar="PREFIX", help="export Tina .net, DOT, and SVG files using PREFIX; also raw-agent diagrams with --agentnet")
     ap.add_argument("--graphviz", default="dot", metavar="PATH", help="Graphviz dot executable for --render (default: dot)")
+    ap.add_argument("--no-graphviz", action="store_true", help="skip all DOT and SVG output in --pipeline")
     ap.add_argument("--tina", metavar="PATH", help="override the automatically selected Tina executable")
     ap.add_argument("--timeout", type=float, default=None, help="maximum seconds for each dead-transition or combined property check")
     args = ap.parse_args(argv)
 
+    if args.no_graphviz and args.pipeline is None:
+        ap.error("--no-graphviz requires --pipeline")
     if args.pipeline is not None:
         if args.render is not None or args.raw_render is not None:
             ap.error("--pipeline cannot be combined with --render or --raw-render")
@@ -228,11 +228,12 @@ def main(argv: list[str] | None = None) -> int:
         if any(d is not None for d in (args.emit, args.dot, args.raw_dot)):
             ap.error("--render cannot be combined with --emit, --emit-tina, --dot, or --raw-dot")
         args.emit = f"{args.render}.net"
-        args.dot = f"{args.render}.dot"
-        render_targets.append((args.dot, f"{args.render}.svg"))
-        if args.agentnet:
-            args.raw_dot = f"{args.render}-agent.dot"
-            render_targets.append((args.raw_dot, f"{args.render}-agent.svg"))
+        if not args.no_graphviz:
+            args.dot = f"{args.render}.dot"
+            render_targets.append((args.dot, f"{args.render}.svg"))
+            if args.agentnet:
+                args.raw_dot = f"{args.render}-agent.dot"
+                render_targets.append((args.raw_dot, f"{args.render}-agent.svg"))
     if args.raw_render is not None:
         args.raw_dot = f"{args.raw_render}-agent.dot"
         render_targets.append((args.raw_dot, f"{args.raw_render}-agent.svg"))
@@ -258,15 +259,14 @@ def main(argv: list[str] | None = None) -> int:
         else:
             net = load(args.net)
 
-        # Color converted-net places by the agent that owns them.
-        groups = None if result is None else {
-            result.place_map[p]: agent.name for agent in source.agents.values() for p in agent.places
-        }
+        labels = groups = None
         outputs = []
         if args.emit is not None:
             outputs.append((args.emit, tina.to_tina(net)))
         if args.dot is not None:
-            labels = None if result is None else {t: o.display_name for t, o in result.transition_origins.items()}
+            if result is not None:
+                labels = {t: o.display_name for t, o in result.transition_origins.items()}
+                groups = {result.place_map[p]: agent.name for agent in source.agents.values() for p in agent.places}
             outputs.append((args.dot, to_dot(net, transition_labels=labels, place_groups=groups)))
         if args.raw_dot is not None:
             outputs.append((args.raw_dot, to_agent_dot(source)))

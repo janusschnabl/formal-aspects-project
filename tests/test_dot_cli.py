@@ -121,6 +121,23 @@ class DotTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_pipeline_without_graphviz_skips_all_diagram_work(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp) / "out" / "model"
+            with mock.patch("petrinet.__main__.to_agent_dot") as raw, \
+                    mock.patch("petrinet.__main__.to_dot") as dot, \
+                    mock.patch("petrinet.__main__.render_svg") as svg:
+                status, _, stderr = run_cli([os.path.join(EXAMPLES, "example.txt"), "--agentnet",
+                                             "--pipeline", str(prefix), "--no-graphviz"])
+            self.assertEqual((status, stderr), (0, ""))
+            for diagram_step in (raw, dot, svg):
+                diagram_step.assert_not_called()
+            self.assertEqual({p.name for p in prefix.parent.iterdir()},
+                             {"model.net", "model-pruned.net", "model-results.json"})
+            report = json.loads(Path(f"{prefix}-results.json").read_text())
+            self.assertEqual(report["status"], "complete")
+            self.assertEqual(report["pruned_files"], [f"{prefix}-pruned.net"])
+
     def test_pipeline_reuses_one_parse_and_conversion_for_exports_and_check(self):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch("petrinet.__main__.render_svg", return_value="<svg/>"), \

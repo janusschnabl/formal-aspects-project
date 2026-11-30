@@ -5,7 +5,7 @@ transitions, deadlocks, and CTL properties.
 
 ## Run
 
-You need Python 3.10+ and Graphviz `dot` on PATH. No Python packages are
+You need Python 3.10+ and, for SVG diagrams, Graphviz `dot` on PATH. No Python packages are
 required. Tina and Muse are bundled for Windows and Linux x86-64.
 
 Run from the project root:
@@ -17,6 +17,7 @@ python -m petrinet examples/agents/airport.txt --agentnet --pipeline out/airport
 This draws the model, converts and checks it, then exports a copy with dead
 transitions removed. The source file stays unchanged.
 Remove `--verbose` for shorter terminal output; full traces remain in JSON.
+Add `--no-graphviz` to skip all diagrams and write just the two Tina nets and the JSON report.
 
 | Output | Contents |
 |---|---|
