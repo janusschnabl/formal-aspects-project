@@ -1,39 +1,48 @@
-# Airport turnaround: an indexed family of places and transitions per flight i.
-#   - each flight has one aircraft, starting at the gate
-#   - a shared pool of ground crew (Available) serves all flights; preparing
-#     a flight takes 2 crew: one inspects (and may fail and retry), one cleans
-#   - opening the flight sends one crew member back and keeps one supervising
-#   - passengers move in groups (variable arcs): x at open, y at board, z at
-#     depart; a waiting passenger can silently miss the flight
-#   - board[i] only reads Boarding[i] and Supervising[i]; it does not consume them
+# Airport boarding process, as described in the report (Section 2.1).
+#   - Aircraft: waits at the gate until prepared, opens boarding, takes its
+#     passengers on board, closes its doors and departs. Once it has departed,
+#     the gate reports the passengers who did not fly as missed (the departed
+#     aircraft only reads Departed[i]).
+#   - Crew: a shared pool. Preparing a flight takes two crew members: one
+#     inspects (and repairs and re-inspects on failure), one cleans. Boarding
+#     opens when both are done; one returns to the pool, the other supervises
+#     boarding (read arc) until the doors close.
+#   - Passengers: when boarding opens, a group of passengers goes to the gate
+#     and groups of them board. The rest miss the flight and are reported
+#     missed once it has departed.
 #
 # Transitions with the same label fire together:
-#   prepare[i]: aircraft + crew          open[i]: aircraft + crew + passengers
-#   close[i]:   aircraft + crew          board[i]: aircraft + crew + passengers
-#   depart[i]:  aircraft + passengers
+#   prepare[i]: aircraft + 2 crew          open[i]:  aircraft + 2 crew + * passengers
+#   board[i]:   aircraft (reads) + crew (reads) + * passengers
+#   close[i]:   aircraft + crew            miss[i], gate_miss[i]: aircraft (reads) + 1 passenger
 #
-# Names are global, so the passenger gate place is PaxAtGate[i].
+# The doors may close before anyone boards, so a flight can depart with
+# Boarded[i] = 0.
+#
+# Every flight needs at least 2 passengers: opening boarding sends at least one
+# passenger to the gate, so with one passenger miss[i] would be dead.
 
 index: F = 1..2
 
 agent: Aircraft
   places: AtGate[i], Preparing[i], Boarding[i], Ready[i], Departed[i] for i in F
-  transitions: ac_prepare[i], ac_open[i], ac_close[i], ac_board[i], ac_depart[i] for i in F
-  labels: ac_prepare[i]=prepare[i], ac_open[i]=open[i], ac_close[i]=close[i] for i in F
-          ac_board[i]=board[i], ac_depart[i]=depart[i] for i in F
+  transitions: ac_prepare[i], ac_open[i], ac_board[i], ac_close[i], depart[i] for i in F
+               ac_miss[i], ac_gate_miss[i] for i in F
+  labels: ac_prepare[i]=prepare[i], ac_open[i]=open[i], ac_board[i]=board[i], ac_close[i]=close[i] for i in F
+          ac_miss[i]=miss[i], ac_gate_miss[i]=gate_miss[i] for i in F
   arcs: (AtGate[i], ac_prepare[i]) (ac_prepare[i], Preparing[i]) for i in F
         (Preparing[i], ac_open[i]) (ac_open[i], Boarding[i]) for i in F
         (Boarding[i], ac_close[i]) (ac_close[i], Ready[i]) for i in F
-        (Ready[i], ac_depart[i]) (ac_depart[i], Departed[i]) for i in F
-  read: (Boarding[i], ac_board[i]) for i in F
+        (Ready[i], depart[i]) (depart[i], Departed[i]) for i in F
+  read: (Boarding[i], ac_board[i]) (Departed[i], ac_miss[i]) (Departed[i], ac_gate_miss[i]) for i in F
 
 agent: Crew
   places: Available
           Inspecting[i], Fixing[i], Inspected[i], Cleaning[i], CleanDone[i], Supervising[i] for i in F
   transitions: crew_prepare[i], inspect_fail[i], retry[i], inspect_pass[i] for i in F
-               clean_done[i], crew_open[i], crew_close[i], crew_board[i] for i in F
+               clean_done[i], crew_open[i], crew_board[i], crew_close[i] for i in F
   labels: crew_prepare[i]=prepare[i], crew_open[i]=open[i] for i in F
-          crew_close[i]=close[i], crew_board[i]=board[i] for i in F
+          crew_board[i]=board[i], crew_close[i]=close[i] for i in F
   arcs: (Available, crew_prepare[i], 2) (crew_prepare[i], Inspecting[i]) (crew_prepare[i], Cleaning[i]) for i in F
         (Inspecting[i], inspect_fail[i]) (inspect_fail[i], Fixing[i]) for i in F
         (Fixing[i], retry[i]) (retry[i], Inspecting[i]) for i in F
@@ -45,22 +54,22 @@ agent: Crew
   read: (Supervising[i], crew_board[i]) for i in F
 
 agent: Passenger
-  places: Waiting[i], Missed[i], PaxAtGate[i], Boarded[i], Arrived[i] for i in F
-  transitions: miss[i], pax_open[i], pax_board[i], pax_depart[i] for i in F
-  labels: miss[i]=eps, pax_open[i]=open[i] for i in F
-          pax_board[i]=board[i], pax_depart[i]=depart[i] for i in F
-  arcs: (Waiting[i], miss[i]) (miss[i], Missed[i]) for i in F
-        (Waiting[i], pax_open[i], *) (pax_open[i], PaxAtGate[i], *) for i in F
+  places: Waiting[i], PaxAtGate[i], Boarded[i], Missed[i] for i in F
+  transitions: pax_open[i], pax_board[i], pax_miss[i], pax_gate_miss[i] for i in F
+  labels: pax_open[i]=open[i], pax_board[i]=board[i] for i in F
+          pax_miss[i]=miss[i], pax_gate_miss[i]=gate_miss[i] for i in F
+  arcs: (Waiting[i], pax_open[i], *) (pax_open[i], PaxAtGate[i], *) for i in F
         (PaxAtGate[i], pax_board[i], *) (pax_board[i], Boarded[i], *) for i in F
-        (Boarded[i], pax_depart[i], *) (pax_depart[i], Arrived[i], *) for i in F
+        (Waiting[i], pax_miss[i]) (pax_miss[i], Missed[i]) for i in F
+        (PaxAtGate[i], pax_gate_miss[i]) (pax_gate_miss[i], Missed[i]) for i in F
 
-# C = 2 crew, m_1 = 2 and m_2 = 1 passengers.
+# c = 2 crew, m_1 = 2 and m_2 = 3 passengers.
 initial: Available=2
          AtGate[i]=1 for i in F
-         Waiting[1]=2, Waiting[2]=1
+         Waiting[1]=2, Waiting[2]=3
 
-# Every flight departed and carried at least one passenger through to arrival.
+# M_F: every aircraft departed, all crew available, every passenger boarded or missed.
 final: Available=2
-       Departed[i]=1, Arrived[i]>=1 for i in F
-       Missed[1] + Arrived[1] = 2
-       Missed[2] + Arrived[2] = 1
+       Departed[i]=1 for i in F
+       Missed[1] + Boarded[1] = 2
+       Missed[2] + Boarded[2] = 3
