@@ -177,6 +177,20 @@ class AgentCompletionTests(unittest.TestCase):
                           "option_to_complete": False, "all_traces_complete": False},
         })
 
+    def test_airport_totals_and_minimum_arrivals_apply_per_flight(self):
+        path = Path(__file__).resolve().parent.parent / "examples" / "agents" / "airport.txt"
+        net = agentnet.convert(agentnet.load(path)).net
+        fixed = {Place("Available"): 2, Place("Departed[1]"): 1, Place("Departed[2]"): 1}
+        for arrived1, missed1, arrived2, missed2, accepted in [
+            (2, 0, 1, 0, True),
+            (1, 1, 1, 0, True),
+            (2, 0, 0, 1, False),  # Everyone on flight 2 missed it.
+            (1, 0, 2, 0, False),  # Three arrivals overall, on the wrong flights.
+        ]:
+            marking = Marking({**fixed, Place("Arrived[1]"): arrived1, Place("Missed[1]"): missed1,
+                               Place("Arrived[2]"): arrived2, Place("Missed[2]"): missed2})
+            self.assertEqual(net.is_final(marking), accepted, marking)
+
 
 if __name__ == "__main__":
     unittest.main()

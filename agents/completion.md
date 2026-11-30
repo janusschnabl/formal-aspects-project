@@ -25,15 +25,8 @@ agent_final_clauses["Customer"] = (
 )
 ```
 
-The zero is added by this expression in the converter:
-
-```python
-{place_map[p]: final.get(p, 0) for p in sorted(places)}
-```
-
-`places` contains every place owned by Customer. `final.get(p, 0)` returns the
-declared count, or zero when that place was omitted. `place_map` connects each
-source name to the corresponding place in the converted Petri net.
+`FinalClause.constraints_over` adds a zero equality for each Customer place
+absent from the declaration.
 
 The checker translates the stored constraints into queries equivalent to:
 
@@ -74,15 +67,40 @@ become stuck with no route back to `Available=2`. Aircraft and Passenger also
 have a false `option_to_complete`, although both can complete along a successful
 execution.
 
+## Place totals
+
+A final declaration defines a set of markings. For a marking `M`, a comparison
+such as `missed + arrived = 3` tests `M(missed) + M(arrived) = 3`. The same
+place may appear in another comparison in that declaration. For example,
+`arrived >= 1` rules out the split where all three passengers missed the flight.
+A new `final:` header starts another alternative.
+
+In the airport example, let `m_i` be the initial passenger count for flight
+`i`. A global final requires one departed aircraft per flight, both crew
+available, and two conditions on the passenger counts for each flight.
+
+```text
+M(Missed[i]) + M(Arrived[i]) = m_i
+M(Arrived[i]) >= 1
+```
+
+All other places are empty. The model records passengers in `Boarded[i]`
+before departure and in `Arrived[i]` afterward. The input supplies the two
+flight totals as integers.
+
+A comparison whose places all belong to one agent type contributes to that
+type's local final. A sum spanning multiple types is checked globally. Its
+places still count as mentioned when adding zeros for omitted places.
+
 ## Unrestricted finals and missing declarations
 
 With `unrestricted final: done=3`, `waiting` remains unconstrained. The initial
 check uses `S.done = 3`; the temporal queries use `EF (S.done = 3)`,
 `AG (EF (S.done = 3))`, and `AF (S.done = 3)`.
 
-A declaration contributes a local final only if it explicitly mentions a
-place owned by that type. An explicit `waiting=0` counts as a mention; the
-parser preserves it. A type with no such entries has no inferred local final
+A declaration contributes a local final only if it has a comparison entirely
+within that type. An explicit `waiting=0` qualifies. A type with no such
+comparison has no inferred local final
 and is reported as unspecified (`null` in `agent_completion`).
 
 Multiple local final clauses are joined with OR inside EF, AG EF, and AF.

@@ -11,7 +11,7 @@
       read: (served, leave)                  # C_a, read arcs (place, transition)
 
     initial: home=3                          # M0, unlisted places are 0
-    final: served=3                          # one marking of MF per 'final:'
+    final: home + served = 3, served >= 1    # one alternative of MF per 'final:'
     unrestricted final: served=3             # ignore all unlisted places
     ctl: can_finish = AG EF IsFinal          # one named formula per line
 
@@ -31,7 +31,9 @@ import itertools
 import re
 
 from ..names import validate_agent_name
-from .model import VAR, AgentNet, MultiAgentNet, Weight
+from ..net import Place
+from ..parser import FinalEntry, ParseError, _scan, build_final_clause, final_pattern, read_ctl, read_final_entries
+from .model import VAR, AgentNet, MultiAgentNet, SourceFinal, Weight
 
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
 NAME = rf"{IDENT}(?:\[[^\]\[]*\])*"          # p, p[i], or p[i][j]
@@ -47,14 +49,9 @@ BRACKET_RE = re.compile(r"\[([^\]\[]*)\]")
 ARC_RE = re.compile(rf"\(\s*({NAME})\s*,\s*({NAME})\s*(?:,\s*(\d+|\*)\s*)?\)")
 READ_RE = re.compile(rf"\(\s*({NAME})\s*,\s*({NAME})\s*\)")
 ASSIGN_RE = re.compile(rf"({NAME})\s*=\s*(\d+)")
+FINAL_RE = final_pattern(NAME)
 LABEL_RE = re.compile(rf"({NAME})\s*=\s*({NAME}|ε)")
 NAME_LIST_RE = re.compile(NAME)
-
-
-class ParseError(ValueError):
-    def __init__(self, lineno: int, msg: str):
-        super().__init__(f"line {lineno}: {msg}" if lineno else msg)
-        self.lineno = lineno
 
 
 # ---- index sets and `for` expansion ---------------------------------------
@@ -132,20 +129,6 @@ def _expand(body: str, indices: dict[str, list[IndexValue]], lineno: int) -> lis
     ]
 
 
-def _scan(body: str, pattern: re.Pattern, lineno: int, what: str) -> list[re.Match]:
-    """Match pattern repeatedly over body; only whitespace/commas may separate matches."""
-    matches, pos = [], 0
-    for m in pattern.finditer(body):
-        if body[pos:m.start()].strip(" \t,"):
-            break
-        matches.append(m)
-        pos = m.end()
-    rest = body[pos:].strip(" \t,")
-    if rest:
-        raise ParseError(lineno, f"bad {what} near {rest!r}")
-    return matches
-
-
 def _unique(items: list, expanded: bool) -> list:
     """Drop repeats produced by expanding a for-clause over items that don't use the variable."""
     if not expanded:
@@ -181,8 +164,8 @@ def parse(text: str) -> MultiAgentNet:
     read_lines: list[tuple[int, AgentNet, str, str]] = []
     label_lines: list[tuple[int, AgentNet, str, str | None]] = []
     initial_lines: list[tuple[int, str, int]] = []
-    final_lines: list[list[tuple[int, str, int]]] = []
-    unrestricted_final_lines: list[list[tuple[int, str, int]]] = []
+    final_lines: list[list[FinalEntry]] = []
+    unrestricted_final_lines: list[list[FinalEntry]] = []
     ctl_properties: dict[str, str] = {}
 
     agent: AgentNet | None = None
@@ -223,15 +206,7 @@ def parse(text: str) -> MultiAgentNet:
                 indices[mm.group(1)] = _parse_set(mm.group(2), indices, lineno)
             continue
         if section == "ctl":
-            declaration = re.fullmatch(rf"({IDENT})\s*=\s*(.+)", body)
-            if declaration is None or ";" in body:
-                raise ParseError(lineno, "expected 'ctl: name = formula' without ';'")
-            name, formula = declaration.group(1), declaration.group(2).strip()
-            if not formula:
-                raise ParseError(lineno, "CTL formula cannot be empty")
-            if name in ctl_properties:
-                raise ParseError(lineno, f"CTL property {name!r} given twice")
-            ctl_properties[name] = formula
+            read_ctl(body, lineno, ctl_properties)
             continue
         if section in AGENT_SECTIONS and agent is None:
             raise ParseError(lineno, f"'{section}:' must come after an 'agent:' line")
@@ -263,10 +238,13 @@ def parse(text: str) -> MultiAgentNet:
             for p, t in _unique([(m.group(1), m.group(2)) for b in bodies for m in _scan(b, READ_RE, lineno, "read arc (expected (place, transition))")], len(bodies) > 1):
                 read_lines.append((lineno, agent, p, t))
 
-        elif section in ("initial", "final", "unrestricted final"):
+        elif section == "initial":
             entries = [(lineno, m.group(1), int(m.group(2))) for b in bodies for m in _scan(b, ASSIGN_RE, lineno, "marking entry (expected place=N)")]
-            target = initial_lines if section == "initial" else (final_lines if section == "final" else unrestricted_final_lines)[-1]
-            target.extend(_unique(entries, len(bodies) > 1))
+            initial_lines.extend(_unique(entries, len(bodies) > 1))
+        elif section in ("final", "unrestricted final"):
+            constraints = [entry for b in bodies for entry in read_final_entries(b, FINAL_RE, lineno)]
+            target = final_lines if section == "final" else unrestricted_final_lines
+            target[-1].extend(_unique(constraints, len(bodies) > 1))
 
     # ---- semantic checks --------------------------------------------------
 
@@ -315,23 +293,25 @@ def parse(text: str) -> MultiAgentNet:
             raise ParseError(lineno, f"{ctx} is also an ordinary arc (read arcs and arcs must be disjoint)")
         a.read_arcs.append((p, t))
 
-    def marking(lines: list[tuple[int, str, int]], ctx: str, keep_zeros: bool = False) -> dict[str, int]:
-        m: dict[str, int] = {}
-        seen: set[str] = set()
-        for lineno, p, n in lines:
-            must_be(lineno, p, "place", None, ctx)
-            if p in seen:
-                raise ParseError(lineno, f"{ctx}: {p!r} given twice")
-            seen.add(p)
-            if n or keep_zeros:
-                m[p] = n
-        return m
+    initial = {}
+    for lineno, p, n in initial_lines:
+        must_be(lineno, p, "place", None, "initial marking")
+        if p in initial:
+            raise ParseError(lineno, f"initial marking: {p!r} given twice")
+        initial[p] = n
+
+    places = {Place(p) for a in agents.values() for p in a.places}
+
+    def source_final(entries: list[FinalEntry], unrestricted: bool) -> SourceFinal:
+        clause = build_final_clause(entries, places, unrestricted)
+        counts = clause.fixed_counts()
+        return clause.constraints if counts is None else {p.name: n for p, n in counts.items()}
 
     return MultiAgentNet(
         agents=agents,
-        initial=marking(initial_lines, "initial marking"),
-        finals=[marking(f, "final marking", keep_zeros=True) for f in final_lines],
-        unrestricted_finals=[marking(f, "unrestricted final marking", keep_zeros=True) for f in unrestricted_final_lines],
+        initial={p: n for p, n in initial.items() if n},
+        finals=[source_final(f, False) for f in final_lines],
+        unrestricted_finals=[source_final(f, True) for f in unrestricted_final_lines],
         ctl_properties=ctl_properties,
     )
 

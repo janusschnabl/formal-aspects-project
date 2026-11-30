@@ -17,10 +17,13 @@ from dataclasses import dataclass, field
 from itertools import chain
 from typing import Literal, Union
 
+from ..net import FinalClause, Place, TokenConstraint
+
 VAR: Literal["*"] = "*"
 """Weight of a variable arc (written * in the formalism)."""
 
 Weight = Union[int, Literal["*"]]
+SourceFinal = dict[str, int] | tuple[TokenConstraint, ...]
 
 
 @dataclass
@@ -82,9 +85,20 @@ class MultiAgentNet:
 
     agents: dict[str, AgentNet] = field(default_factory=dict)   # A and the N_a
     initial: dict[str, int] = field(default_factory=dict)       # M0
-    finals: list[dict[str, int]] = field(default_factory=list)  # MF; retain explicit zero entries
-    unrestricted_finals: list[dict[str, int]] = field(default_factory=list)  # unlisted places unrestricted
+    finals: list[SourceFinal] = field(default_factory=list)
+    unrestricted_finals: list[SourceFinal] = field(default_factory=list)
     ctl_properties: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def final_clauses(self) -> tuple[FinalClause, ...]:
+        clauses = []
+        for unrestricted, alternatives in ((False, self.finals), (True, self.unrestricted_finals)):
+            for final in alternatives:
+                if isinstance(final, dict):
+                    clauses.append(FinalClause.from_counts({Place(p): n for p, n in final.items()}, unrestricted))
+                else:
+                    clauses.append(FinalClause(final, unrestricted))
+        return tuple(clauses)
 
     # ---- structure -------------------------------------------------------
 

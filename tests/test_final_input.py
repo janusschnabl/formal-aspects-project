@@ -1,13 +1,57 @@
-"""Final declarations form a union of exact markings and partial clauses."""
+"""Constraints inside a final are conjoined, and declarations form a union."""
 
+from itertools import product
 import unittest
 
-from petrinet import Marking, PetriNet, PetriNetError, Place, Transition, parse
+from petrinet import Marking, PetriNet, PetriNetError, Place, Transition, parse, tina
 from petrinet import agentnet
 from petrinet.dot import to_agent_dot, to_dot
 
 
 class FinalInputTests(unittest.TestCase):
+    def test_total_and_bound_match_the_enumerated_splits(self):
+        missed, arrived, spare = map(Place, ("missed", "arrived", "spare"))
+        header = "places: missed arrived spare\n"
+        short = parse(header + "final: missed + arrived = 3, arrived >= 1\nfinal: spare=1")
+        listed = parse(header + "final: missed=2 arrived=1\nfinal: missed=1 arrived=2\n"
+                       "final: arrived=3\nfinal: spare=1")
+        for x, y, z in product(range(5), range(5), range(2)):
+            m = Marking({missed: x, arrived: y, spare: z})
+            self.assertEqual(short.is_final(m), listed.is_final(m), m)
+
+    def test_indexed_constraints_survive_conversion_pruning_and_drawing(self):
+        source = agentnet.parse("index: F=1..2\nagent: A\nplaces: a[i] b[i] for i in F\n"
+                                "agent: B\nplaces: other\ninitial: b[1]=1 b[2]=1 other=4\n"
+                                "unrestricted final: a[i] + b[i] = 1, b[i] >= 1 for i in F")
+        result = agentnet.convert(source)
+        pruned = result.net.without_transitions(result.net.transitions)
+        self.assertTrue(pruned.is_final(pruned.initial_marking))
+        for dot in [to_agent_dot(source), to_dot(result.net), to_dot(pruned)]:
+            self.assertIn("a[1] + b[1]", dot)
+            self.assertIn("b[2]>=1", dot)
+        verdicts = tina.verify_properties(pruned, agent_final_clauses=result.agent_final_clauses)
+        self.assertTrue(verdicts["completion"]["all_traces_complete"])
+        self.assertTrue(verdicts["agent_completion"]["A"]["initially_final"])
+        self.assertIsNone(verdicts["agent_completion"]["B"])
+
+    def test_cross_type_total_is_global_and_local_bounds_stay_local(self):
+        source = agentnet.parse("agent: A\nplaces: a spare\nagent: B\nplaces: b\n"
+                                "initial: a=1 b=3\nfinal: a+b=3, a<=1\nctl: accepted = IsFinal")
+        result = agentnet.convert(source)
+        verdicts = tina.verify_properties(result.net, agent_final_clauses=result.agent_final_clauses)
+        self.assertFalse(verdicts["properties"]["accepted"])
+        self.assertTrue(verdicts["agent_completion"]["A"]["initially_final"])
+        self.assertIsNone(verdicts["agent_completion"]["B"])
+
+    def test_bad_sums_and_bounds_report_the_input_line(self):
+        for parser, header in [(parse, "places: a b\ntransitions: t"),
+                               (agentnet.parse, "agent: A\nplaces: a b\ntransitions: t")]:
+            for expr in ["a + missing=1", "a + t=1", "a+a=2", "a+b=-1", "a + = 1",
+                         "a+b=2, b+a=1", "a >= 1.5", "a+b==3", "a+b=other"]:
+                with self.subTest(expr=expr, parser=parser.__module__), self.assertRaises(ValueError) as cm:
+                    parser(header + "\nfinal: a>=0\n" + expr)
+                self.assertEqual(cm.exception.lineno, len(header.splitlines()) + 2)
+
     def test_named_ctl_declarations_are_preserved_by_both_parsers(self):
         declarations = "ctl: can_finish = AG EF IsFinal\nctl: enough = AG (S.{p[1]} >= 0)\n"
         expected = {"can_finish": "AG EF IsFinal", "enough": "AG (S.{p[1]} >= 0)"}

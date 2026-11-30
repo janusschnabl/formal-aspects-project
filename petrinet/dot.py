@@ -7,7 +7,7 @@ import json
 import subprocess
 
 from .agentnet.model import MultiAgentNet
-from .net import Marking, PetriNet, PetriNetError, Place, Transition
+from .net import FinalClause, Marking, PetriNet, PetriNetError, Place, Transition
 
 
 class GraphvizError(RuntimeError):
@@ -61,9 +61,10 @@ def _group_colors(names: Iterable[str]) -> dict[str, tuple[str, str]]:
     return colors
 
 
-def _final_place_names(finals: Iterable[Mapping[str, int]], unrestricted: Iterable[Mapping[str, int]]) -> set[str]:
-    """Places that hold tokens in some final declaration; drawn as double circles."""
-    return {p for m in [*finals, *unrestricted] for p, n in m.items() if n}
+def _final_place_names(finals: Iterable[FinalClause]) -> set[str]:
+    """Highlight places contributing to a required positive final total."""
+    return {p.name for clause in finals for c in clause.constraints
+            if c.count > 0 and c.comparison in ("=", ">=") for p in c.places}
 
 
 def _place_style(final: bool, colors: tuple[str, str]) -> dict[str, str]:
@@ -99,22 +100,23 @@ class _DotWriter:
         return "\n".join([*self.lines, "}", ""])
 
 
-def _finals_legend(finals: Iterable[Mapping[str, int]], unrestricted: Iterable[Mapping[str, int]] = ()) -> str:
-    entries = sorted({
-        "{" + ", ".join(f"{p}={n}" for p, n in sorted(m.items()) if n) + "}"
-        for m in finals
-    })
-    unrestricted_entries = sorted({
-        "{" + ", ".join(f"{p}={n}" for p, n in sorted(m.items())) + "}"
-        for m in unrestricted
-    })
+def _finals_legend(finals: Iterable[FinalClause]) -> str:
+    entries, unrestricted_entries = set(), set()
+    for clause in finals:
+        counts = clause.fixed_counts()
+        if counts is None:
+            terms = [str(c) for c in clause.constraints]
+        else:
+            terms = [f"{p}={n}" for p, n in sorted(counts.items()) if n or clause.unrestricted]
+        target = unrestricted_entries if clause.unrestricted else entries
+        target.add("{" + ", ".join(terms) + "}")
     if not entries and not unrestricted_entries:
         return "Final markings: none specified"
     sections = []
     if entries:
-        sections.append("Final markings (unlisted places = 0):\n" + "\n".join(entries))
+        sections.append("Final markings (unlisted places = 0):\n" + "\n".join(sorted(entries)))
     if unrestricted_entries:
-        sections.append("Unrestricted final markings (unlisted places = any):\n" + "\n".join(unrestricted_entries))
+        sections.append("Unrestricted final markings (unlisted places = any):\n" + "\n".join(sorted(unrestricted_entries)))
     return "\n".join(sections)
 
 
@@ -132,7 +134,7 @@ def to_dot(
     pass {t: origin.display_name for t, origin in result.transition_origins.items()}.
     `place_groups` (e.g. the owning agent of each place) colors places; a
     transition takes its group's color when all its places share one group.
-    Places holding tokens in a final declaration are drawn as double circles.
+    Places in a required positive final total are drawn as double circles.
     """
     if marking is None:
         marking = net.initial_marking
@@ -141,9 +143,7 @@ def to_dot(
     place_labels = {} if place_labels is None else place_labels
     transition_labels = {} if transition_labels is None else transition_labels
     place_groups = {} if place_groups is None else place_groups
-    finals = [{p.name: m[p] for p in net.places if m[p]} for m in net.final_markings]
-    unrestricted = [{p.name: n for p, n in clause.items()} for clause in net.unrestricted_final_markings]
-    final_places = _final_place_names(finals, unrestricted)
+    final_places = _final_place_names(net.final_clauses)
     # Mapping order decides colors, so agent order matches to_agent_dot.
     colors = _group_colors(place_groups.values())
     writer = _DotWriter()
@@ -163,7 +163,7 @@ def to_dot(
                     label=transition_labels.get(t, t.name))
     for arc in sorted(net.arcs, key=lambda a: (a.source.name, a.target.name)):
         writer.edge(ids[arc.source], ids[arc.target], label=str(arc.weight) if arc.weight > 1 else "")
-    return writer.finish(_finals_legend(finals, unrestricted))
+    return writer.finish(_finals_legend(net.final_clauses))
 
 
 def to_agent_dot(net: MultiAgentNet) -> str:
@@ -177,7 +177,8 @@ def to_agent_dot(net: MultiAgentNet) -> str:
     """
     writer = _DotWriter()
     ids: dict[str, str] = {}
-    final_places = _final_place_names(net.finals, net.unrestricted_finals)
+    finals = net.final_clauses
+    final_places = _final_place_names(finals)
     colors = _group_colors(net.agents)
     for i, agent in enumerate(net.agents.values()):
         border, _ = colors[agent.name]
@@ -205,5 +206,5 @@ def to_agent_dot(net: MultiAgentNet) -> str:
             writer.edge(ids[a], ids[b], style="dotted", color="#999999", arrowhead="none",
                         constraint="false", penwidth="1.2")
     legend = ("Same non-silent label = synchronized firing across agents (dotted line).\n"
-              "Dashed read arc: requires a token without consuming it. Double circle: place in a final marking.")
-    return writer.finish(legend + "\n" + _finals_legend(net.finals, net.unrestricted_finals))
+              "Dashed read arc: requires a token without consuming it. Double circles mark places in a required positive final total.")
+    return writer.finish(legend + "\n" + _finals_legend(finals))

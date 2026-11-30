@@ -7,6 +7,7 @@ Small, explicit fixtures allow exhaustive checking of every conserved marking.
 from collections import deque
 from itertools import product
 import json
+import operator
 import os
 from pathlib import Path
 import shutil
@@ -129,26 +130,43 @@ def reference_graph(source):
     return seen, edges, fired
 
 
+def reference_clauses(source, scope=None):
+    """Read comparisons from the source, independently of conversion and Muse."""
+    places = set(source.places) if scope is None else set(scope)
+    for unrestricted, alternatives in ((False, source.finals), (True, source.unrestricted_finals)):
+        for final in alternatives:
+            if isinstance(final, dict):
+                comparisons = [({p}, "=", n) for p, n in final.items()]
+            else:
+                comparisons = [({p.name for p in c.places}, c.comparison, c.count) for c in final]
+            local = [entry for entry in comparisons if entry[0] <= places]
+            if scope is not None and not local:
+                continue
+            if not unrestricted:
+                omitted = places.difference(*(group for group, _, _ in comparisons))
+                local.extend(({p}, "=", 0) for p in omitted)
+            yield local
+
+
+def reference_matches(clause, tokens):
+    compare = {"=": operator.eq, "<=": operator.le, ">=": operator.ge}
+    return all(compare[op](sum(tokens[p] for p in group), count) for group, op, count in clause)
+
+
 def reference_is_final(source, tokens):
-    return (any(all(tokens[p] == final.get(p, 0) for p in tokens) for final in source.finals)
-            or any(all(tokens[p] == count for p, count in clause.items())
-                   for clause in source.unrestricted_finals))
+    return any(reference_matches(clause, tokens) for clause in reference_clauses(source))
 
 
 def reference_agent_finals(source, agent, states):
     """Infer local acceptance directly from explicit source declarations."""
-    places = set(agent.places)
-    exact = [final for final in source.finals if places.intersection(final)]
-    partial = [{p: n for p, n in final.items() if p in places}
-               for final in source.unrestricted_finals if places.intersection(final)]
-    if not exact and not partial:
+    clauses = list(reference_clauses(source, agent.places))
+    if not clauses:
         return None
     names = sorted(source.places)
     finals = set()
     for state in states:
         tokens = dict(zip(names, state))
-        if (any(all(tokens[p] == final.get(p, 0) for p in places) for final in exact)
-                or any(all(tokens[p] == n for p, n in final.items()) for final in partial)):
+        if any(reference_matches(clause, tokens) for clause in clauses):
             finals.add(state)
     return finals
 
@@ -274,6 +292,8 @@ class RealPipelineAuditTests(unittest.TestCase):
         cases = [("mixed", MIXED), ("read-output", READ_OUTPUT), ("indices", INDEXED), ("pairs", PAIRS),
                  ("weighted", WEIGHTED), ("three-way", THREE_WAY), ("empty", ""),
                  ("zero-population", PAIRS.replace("p=3 r=2", "p=0 r=0")),
+                 ("place-totals", MIXED.replace("final: p=2 q=1 open=1",
+                                                "final: p+s=2 s>=1 q+r=1 open=1")),
                  ("blocked", MIXED.replace("open=1", "open=0")),
                  ("unrestricted-finals", MIXED.replace("final: p=2 q=1 open=1", "unrestricted final: p=0\nfinal: s=2 r=1 away=1")),
                  ("shop", (ROOT / "examples/agents/shop.txt").read_text())]
@@ -403,7 +423,11 @@ class RealPipelineAuditTests(unittest.TestCase):
                         self.assertIn(place, visible_text)
                     legend_text = {element.text for element in svg.iter() if element.tag.endswith("}text")}
                     for final in source.finals:
-                        expected_final = "{" + ", ".join(f"{p}={n}" for p, n in sorted(final.items()) if n) + "}"
+                        if isinstance(final, dict):
+                            terms = [f"{p}={n}" for p, n in sorted(final.items()) if n]
+                        else:
+                            terms = [str(c) for c in final]
+                        expected_final = "{" + ", ".join(terms) + "}"
                         self.assertIn(expected_final, legend_text)
                 raw_svg = ET.parse(f"{prefix}-agent.svg").getroot()
                 raw_text = {element.text for element in raw_svg.iter() if element.tag.endswith("}text")}

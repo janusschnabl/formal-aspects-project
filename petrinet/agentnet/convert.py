@@ -13,7 +13,7 @@ from itertools import product
 import re
 
 from ..names import validate_agent_name
-from ..net import Arc, InputArc, Marking, OutputArc, PetriNet, Place, Transition
+from ..net import Arc, FinalClause, InputArc, Marking, OutputArc, PetriNet, PetriNetError, Place, TokenConstraint, Transition
 from .model import VAR, AgentNet, GlobalTransition, MultiAgentNet
 
 
@@ -41,7 +41,7 @@ class ConversionResult:
     net: PetriNet
     place_map: dict[str, Place]
     transition_origins: dict[Transition, TransitionOrigin]
-    agent_final_clauses: dict[str, tuple[dict[Place, int], ...]]
+    agent_final_clauses: dict[str, tuple[dict[Place, int] | tuple[TokenConstraint, ...], ...]]
     source_activities: tuple[GlobalTransition, ...]
 
     @property
@@ -68,7 +68,7 @@ def _name(name: str) -> None:
         raise ConversionError(str(e)) from None
 
 
-def _validate(source: MultiAgentNet) -> None:
+def _validate(source: MultiAgentNet) -> tuple[FinalClause, ...]:
     """Check mutable/programmatically built models as well as parsed ones."""
     if not isinstance(source, MultiAgentNet):
         raise ConversionError("source must be a MultiAgentNet")
@@ -114,18 +114,25 @@ def _validate(source: MultiAgentNet) -> None:
             if ends in agent.arcs or ends in reads:
                 raise ConversionError(f"{agent.name}: overlapping or duplicate read arc {ends!r}")
             reads.add(ends)
-    for description, marking in [("initial", source.initial), *[("final", m) for m in source.finals],
-                                 *[("unrestricted final", m) for m in source.unrestricted_finals]]:
-        if not isinstance(marking, dict):
-            raise ConversionError(f"{description} marking must map place names to token counts")
-        for p, count in marking.items():
-            if p not in places:
-                raise ConversionError(f"{description} marking: {p!r} is not a declared place")
-            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
-                raise ConversionError(f"{description} marking: tokens at {p!r} must be a natural number")
+    if not isinstance(source.initial, dict):
+        raise ConversionError("initial marking must map place names to token counts")
+    for p, count in source.initial.items():
+        if p not in places:
+            raise ConversionError(f"initial marking: {p!r} is not a declared place")
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            raise ConversionError(f"initial marking: tokens at {p!r} must be a natural number")
+    try:
+        finals = source.final_clauses
+    except PetriNetError as e:
+        raise ConversionError(f"invalid final marking: {e}") from None
+    for clause in finals:
+        for place in clause.places:
+            if place.name not in places:
+                raise ConversionError(f"final marking: {place.name!r} is not a declared place")
     errors = source.well_formedness_errors()
     if errors:
         raise ConversionError("net is not well-formed: " + "; ".join(errors))
+    return finals
 
 
 def _unique_name(base: str, used: set[str]) -> str:
@@ -139,7 +146,7 @@ def _unique_name(base: str, used: set[str]) -> str:
 
 def convert(source: MultiAgentNet) -> ConversionResult:
     """Convert without renaming places, removing transitions, or changing source."""
-    _validate(source)
+    finals = _validate(source)
     place_map = {name: Place(name) for name in sorted(source.places)}
     bounds = {a.name: sum(source.initial.get(p, 0) for p in a.places) for a in source.agents.values()}
     transitions: set[Transition] = set()
@@ -177,19 +184,20 @@ def convert(source: MultiAgentNet) -> ConversionResult:
 
     agent_final_clauses = {}
     for name, agent in sorted(source.agents.items()):
-        places = set(agent.places)
-        # Only an explicit entry establishes a local final for this type.
-        # Exact finals then constrain all its places, including omitted zeros.
-        clauses = [{place_map[p]: final.get(p, 0) for p in sorted(places)}
-                   for final in source.finals if places.intersection(final)]
-        clauses.extend({place_map[p]: n for p, n in final.items() if p in places}
-                       for final in source.unrestricted_finals if places.intersection(final))
+        places = {place_map[p] for p in agent.places}
+        clauses = []
+        for final in finals:
+            # A sum spanning types is a global condition. Only a comparison
+            # entirely within this type establishes an explicit local final.
+            if any(places.issuperset(c.places) for c in final.constraints):
+                constraints = final.constraints_over(places)
+                counts = FinalClause(constraints).fixed_counts()
+                clauses.append(constraints if counts is None else counts)
         agent_final_clauses[name] = tuple(clauses)
 
     net = PetriNet(
         set(place_map.values()), transitions, arcs, marking(source.initial),
-        final_markings=[marking(m) for m in source.finals],
-        unrestricted_final_markings=[{place_map[p]: n for p, n in m.items()} for m in source.unrestricted_finals],
+        final_clauses=finals,
         ctl_properties=source.ctl_properties,
     )
     return ConversionResult(net, place_map, origins, agent_final_clauses, tuple(globals_))

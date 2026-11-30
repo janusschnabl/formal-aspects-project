@@ -4,7 +4,7 @@
     text file ───────parse──────▶ PetriNet ──to_tina──▶ Tina
 """
 
-from .net import Arc, InputArc, Marking, OutputArc, PetriNet, PetriNetError, Place, Transition
+from .net import Arc, FinalClause, InputArc, Marking, OutputArc, PetriNet, PetriNetError, Place, TokenConstraint, Transition
 from .parser import ParseError, load, parse
 
 __all__ = [
@@ -14,6 +14,8 @@ __all__ = [
     "OutputArc",
     "Arc",
     "Marking",
+    "TokenConstraint",
+    "FinalClause",
     "PetriNet",
     "PetriNetError",
     "ParseError",

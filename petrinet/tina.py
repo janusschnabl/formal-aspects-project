@@ -19,7 +19,7 @@ import tempfile
 import time
 from typing import TypedDict
 
-from .net import PetriNet, Place, Transition
+from .net import FinalClause, PetriNet, Place, TokenConstraint, Transition
 from . import witness
 
 
@@ -204,13 +204,15 @@ def _can_act_expression(transitions: Iterable[Transition]) -> str:
     return f"(<({events})>T:S)" if events else "F:S"
 
 
-def _final_expression(clauses: Iterable[Mapping[Place, int]]) -> str:
+def _final_expression(clauses: Iterable[Mapping[Place, int] | tuple[TokenConstraint, ...]]) -> str:
     """Build a state predicate for a union of explicit place constraints."""
     terms = []
     for clause in clauses:
         constraints = []
-        for p, count in sorted(clause.items()):
-            constraints.append(f"({_proposition('S', p.name)} = {count})")
+        comparisons = FinalClause.from_counts(clause).constraints if isinstance(clause, Mapping) else clause
+        for c in comparisons:
+            total = " + ".join(_proposition("S", p.name) for p in c.places)
+            constraints.append(f"({total} {c.comparison} {c.count})")
         terms.append("(" + " /\\ ".join(constraints) + ")" if constraints else "T:S")
     return " \\/ ".join(sorted(terms)) or "F:S"
 
@@ -229,9 +231,7 @@ def _companion_tool(binary: Path, name: str) -> Path:
 def _check_ctl(net: PetriNet, expressions: list[str], tina_bin: str | None, timeout: float | None,
                *, trace_groups=None, traces=None) -> list[bool]:
     """Evaluate CTL expressions at the initial state of Tina's full graph."""
-    clauses = [{p: marking[p] for p in net.places} for marking in net.final_markings]
-    clauses.extend(net.unrestricted_final_markings)
-    final = _final_expression(clauses)
+    final = _final_expression(c.constraints_over(net.places) for c in net.final_clauses)
 
     executable = resolve_executable(tina_bin)
     binary = Path(shutil.which(executable) or executable).resolve()
@@ -292,7 +292,7 @@ def _check_groups(
 
 def check_completion(net: PetriNet, tina_bin: str | None = None, timeout: float | None = None) -> dict[str, bool] | None:
     """Check AG EF IsFinal and AF IsFinal; None means no final declarations."""
-    if not net.final_markings and not net.unrestricted_final_markings:
+    if not net.final_clauses:
         return None
     return _check_groups(net, {"completion": _COMPLETION_PROPERTIES}, tina_bin, timeout)["completion"]
 
@@ -308,7 +308,7 @@ def check_deadlocks(net: PetriNet, tina_bin: str | None = None, timeout: float |
 
 def verify_properties(
     net: PetriNet, tina_bin: str | None = None, timeout: float | None = None,
-    *, agent_final_clauses: Mapping[str, Iterable[Mapping[Place, int]]] | None = None,
+    *, agent_final_clauses: Mapping[str, Iterable[Mapping[Place, int] | tuple[TokenConstraint, ...]]] | None = None,
     agent_transitions: Mapping[str, Iterable[Transition]] | None = None,
     include_traces: bool = False,
 ) -> VerificationResults:
@@ -322,7 +322,7 @@ def verify_properties(
     With include_traces, add replayed evidence for built-in violations using
     this same graph. Arbitrary user CTL formulas retain boolean results only.
     """
-    has_finals = bool(net.final_markings or net.unrestricted_final_markings)
+    has_finals = bool(net.final_clauses)
     groups = {
         "completion": _COMPLETION_PROPERTIES if has_finals else {},
         "deadlocks": _DEADLOCK_PROPERTIES,

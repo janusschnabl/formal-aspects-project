@@ -97,8 +97,8 @@ With `--agentnet`, each type reports whether its **local final** can be reached
 from the initial marking, remains reachable from every reachable marking, and
 is reached on every trace. It also reports whether the initial marking is
 locally final for each type. Soundness requires a **global final** to remain
-reachable. Local finals use explicit entries for that type; types with no
-entries are unspecified.
+reachable. A comparison contributes to a local final when all its places
+belong to that type. A type without such a comparison has no local final.
 See [how local finals become CTL checks](agents/completion.md) for a worked
 example, including the zero checks for omitted places.
 The pipeline also reports [per-type deadlocks](agents/deadlocks.md): unfinished
@@ -114,17 +114,18 @@ forever. Each step records the transition and resulting marking; agent steps
 also identify the source activity and chosen variable weights. An empty run
 starts at an already bad initial marking. Custom CTL results remain booleans.
 
-Both input formats support exact and partial final declarations:
+Both input formats accept comparisons on a place or a sum of places.
 
 ```text
-final: done=3 crew_idle=1
-unrestricted final: done=3
+final: crew_idle=2, missed + arrived = 3, arrived >= 1
 ```
 
-`final:` requires zero tokens at every unlisted place.
-`unrestricted final:` leaves unlisted places unconstrained.
-Multiple declarations are alternatives. Without finals, completion is skipped
-and every deadlock is considered non-final.
+Here 0, 1, or 2 passengers can miss the flight. The rest must arrive. Each
+split requires two idle crew and zero tokens at all unlisted places.
+Use `=`, `>=`, or `<=` with a nonnegative integer. All comparisons in one
+`final:` must hold together. Multiple declarations are alternatives.
+`unrestricted final:` uses the same comparisons and lets unlisted places vary.
+Without finals, completion is skipped and every deadlock counts as non-final.
 
 Add custom CTL properties as named, single-line formulas without semicolons:
 

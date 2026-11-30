@@ -156,9 +156,16 @@ class WitnessTests(unittest.TestCase):
 
     def test_pipeline_exports_source_activities_weights_and_replayable_markings(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch("petrinet.__main__.render_svg", return_value="<svg/>"):
-            prefix = Path(folder) / "airport"
-            args = [str(ROOT / "examples/agents/airport.txt"), "--agentnet",
-                    "--pipeline", str(prefix), "--timeout", "30"]
+            # Every failing run must take the weighted branch, regardless of
+            # which witness Muse chooses for a larger example.
+            source = Path(folder) / "boarding.txt"
+            source.write_text("agent: Passenger\nplaces: waiting stuck arrived\n"
+                              "transitions: pax_open[1] finish loop\nlabels: pax_open[1]=open[1]\n"
+                              "arcs: (waiting,pax_open[1],*) (pax_open[1],stuck,*)\n"
+                              "      (waiting,finish) (finish,arrived) (stuck,loop) (loop,stuck)\n"
+                              "initial: waiting=2\nfinal: arrived=2\n", encoding="utf-8")
+            prefix = Path(folder) / "boarding"
+            args = [str(source), "--agentnet", "--pipeline", str(prefix), "--timeout", "30"]
             original_traces = None
             for flags in ([], ["--verbose"], ["-v"]):
                 with self.subTest(flags=flags):

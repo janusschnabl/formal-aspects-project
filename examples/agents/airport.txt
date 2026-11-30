@@ -59,6 +59,8 @@ initial: Available=2
          AtGate[i]=1 for i in F
          Waiting[1]=2, Waiting[2]=1
 
-# Done: every aircraft departed, all crew back, every passenger missed or arrived.
-unrestricted final: Available=2
-                    Departed[i]=1, Waiting[i]=0, PaxAtGate[i]=0, Boarded[i]=0 for i in F
+# Every flight departed and carried at least one passenger through to arrival.
+final: Available=2
+       Departed[i]=1, Arrived[i]>=1 for i in F
+       Missed[1] + Arrived[1] = 2
+       Missed[2] + Arrived[2] = 1

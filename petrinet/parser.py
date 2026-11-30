@@ -5,7 +5,7 @@ The format mirrors N = ((P, T, F), m_0):
     places: p1 p2 p3                  # P
     transitions: t1 t2                # T
     initial: p1=1 p3=2                # m_0 (places not listed get 0)
-    final: p2=3                      # exact final; unlisted places get 0
+    final: p2 + p3 = 3, p2 >= 1      # final condition; unlisted places get 0
     unrestricted final: p2=3         # final clause; unlisted places may vary
     ctl: can_finish = AG EF IsFinal  # one named formula per line
     arcs: (p1, t1) (t1, p2)           # F, each arc is (place, transition)
@@ -30,13 +30,21 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from .net import Arc, InputArc, Marking, OutputArc, PetriNet, PetriNetError, Place, Transition
+from .net import Arc, FinalClause, InputArc, Marking, OutputArc, PetriNet, PetriNetError, Place, TokenConstraint, Transition
 
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 NAME_RE = re.compile(NAME)
 KEYWORD_RE = re.compile(r"^(places|transitions|initial|arcs|final|unrestricted\s+final|ctl)\s*:(.*)$")
 ARC_RE = re.compile(rf"\(\s*({NAME})\s*,\s*({NAME})\s*(?:,\s*(\d+)\s*)?\)")
 MARKING_RE = re.compile(rf"({NAME})\s*=\s*(\d+)")
+
+
+def final_pattern(name: str) -> re.Pattern:
+    return re.compile(rf"({name}(?:\s*\+\s*{name})*)\s*(>=|<=|=)\s*(\d+)(?=$|[\s,])")
+
+
+FINAL_RE = final_pattern(NAME)
+FinalEntry = tuple[int, TokenConstraint]
 
 
 class ParseError(ValueError):
@@ -53,8 +61,8 @@ class Declarations:
     transitions: list[tuple[int, str]] = field(default_factory=list)          # (line, name)
     tokens: list[tuple[int, str, int]] = field(default_factory=list)          # (line, place, tokens)
     arcs: list[tuple[int, str, str, int]] = field(default_factory=list)       # (line, source, target, weight)
-    finals: list[list[tuple[int, str, int]]] = field(default_factory=list)
-    unrestricted_finals: list[list[tuple[int, str, int]]] = field(default_factory=list)
+    finals: list[list[FinalEntry]] = field(default_factory=list)
+    unrestricted_finals: list[list[FinalEntry]] = field(default_factory=list)
     ctl_properties: dict[str, str] = field(default_factory=dict)
 
 
@@ -109,21 +117,11 @@ def build_net(decl: Declarations) -> PetriNet:
         with _errors_at_line(lineno):
             arcs.add(_make_arc(nodes[source], nodes[target], weight, lineno))
 
-    def final_clause(entries, description):
-        clause = {}
-        for lineno, name, count in entries:
-            place = nodes.get(name)
-            if not isinstance(place, Place):
-                raise ParseError(lineno, f"{description}: {name!r} is not a declared place")
-            if place in clause:
-                raise ParseError(lineno, f"{description}: {name!r} given twice")
-            clause[place] = count
-        return clause
-
     return PetriNet(
         places, transitions, arcs, Marking(tokens),
-        final_markings=[Marking(final_clause(m, "final marking")) for m in decl.finals],
-        unrestricted_final_markings=[final_clause(m, "unrestricted final marking") for m in decl.unrestricted_finals],
+        final_clauses=[build_final_clause(entries, places, unrestricted)
+                       for unrestricted, alternatives in ((False, decl.finals), (True, decl.unrestricted_finals))
+                       for entries in alternatives],
         ctl_properties=decl.ctl_properties,
     )
 
@@ -184,15 +182,7 @@ def read_declarations(text: str) -> Declarations:
             body = line  # continuation of the previous section
 
         if section == "ctl":
-            declaration = re.fullmatch(rf"({NAME})\s*=\s*(.+)", body.strip())
-            if declaration is None or ";" in body:
-                raise ParseError(lineno, "expected 'ctl: name = formula' without ';'")
-            name, formula = declaration.group(1), declaration.group(2).strip()
-            if not formula:
-                raise ParseError(lineno, "CTL formula cannot be empty")
-            if name in decl.ctl_properties:
-                raise ParseError(lineno, f"CTL property {name!r} given twice")
-            decl.ctl_properties[name] = formula
+            read_ctl(body, lineno, decl.ctl_properties)
         elif section == "places":
             for name in _names(body, lineno):
                 decl.places.append((lineno, name))
@@ -204,14 +194,47 @@ def read_declarations(text: str) -> Declarations:
                 decl.tokens.append((lineno, mm.group(1), int(mm.group(2))))
         elif section in ("final", "unrestricted final"):
             target = (decl.finals if section == "final" else decl.unrestricted_finals)[-1]
-            for mm in _scan(body, MARKING_RE, lineno, "final marking (expected place=N)"):
-                target.append((lineno, mm.group(1), int(mm.group(2))))
+            target.extend(read_final_entries(body, FINAL_RE, lineno))
         else:  # arcs
             for mm in _scan(body, ARC_RE, lineno, "arc (expected (x, y) or (x, y, weight))"):
                 weight = int(mm.group(3)) if mm.group(3) else 1
                 decl.arcs.append((lineno, mm.group(1), mm.group(2), weight))
 
     return decl
+
+
+def read_ctl(body: str, lineno: int, properties: dict[str, str]) -> None:
+    declaration = re.fullmatch(rf"({NAME})\s*=\s*(.+)", body.strip())
+    if declaration is None or ";" in body:
+        raise ParseError(lineno, "expected 'ctl: name = formula' without ';'")
+    name, formula = declaration.group(1), declaration.group(2).strip()
+    if not formula:
+        raise ParseError(lineno, "CTL formula cannot be empty")
+    if name in properties:
+        raise ParseError(lineno, f"CTL property {name!r} given twice")
+    properties[name] = formula
+
+
+def read_final_entries(body: str, pattern: re.Pattern, lineno: int) -> list[FinalEntry]:
+    entries = []
+    for m in _scan(body, pattern, lineno, "final constraint (expected a place or sum compared to a count)"):
+        places = tuple(Place(p.strip()) for p in m[1].split("+"))
+        with _errors_at_line(lineno):
+            entries.append((lineno, TokenConstraint(places, m[2], int(m[3]))))
+    return entries
+
+
+def build_final_clause(entries: list[FinalEntry], places: set[Place], unrestricted: bool) -> FinalClause:
+    seen = set()
+    for lineno, constraint in entries:
+        for p in constraint.places:
+            if p not in places:
+                raise ParseError(lineno, f"final marking: {p.name!r} is not a declared place")
+        key = (frozenset(constraint.places), constraint.comparison)
+        if key in seen:
+            raise ParseError(lineno, f"final comparison on {' + '.join(map(str, constraint.places))} given twice")
+        seen.add(key)
+    return FinalClause(tuple(c for _, c in entries), unrestricted)
 
 
 def _names(body: str, lineno: int) -> list[str]:

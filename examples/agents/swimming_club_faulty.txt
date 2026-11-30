@@ -76,15 +76,6 @@ agent: Swimmer
 initial: a_plan=1, i_available=4, s_idle=3
  
 # Season ended, all instructors done, every swimmer in s_idle, s_quit or s_done.
-# One 'final:' per way of splitting the 3 swimmers over those three places.
-final: season_end=1, i_done_1=2, i_done_2=2, s_done=3
-final: season_end=1, i_done_1=2, i_done_2=2, s_quit=1, s_done=2
-final: season_end=1, i_done_1=2, i_done_2=2, s_quit=2, s_done=1
-final: season_end=1, i_done_1=2, i_done_2=2, s_quit=3
-final: season_end=1, i_done_1=2, i_done_2=2, s_idle=1, s_done=2
-final: season_end=1, i_done_1=2, i_done_2=2, s_idle=1, s_quit=1, s_done=1
-final: season_end=1, i_done_1=2, i_done_2=2, s_idle=1, s_quit=2
-final: season_end=1, i_done_1=2, i_done_2=2, s_idle=2, s_done=1
-final: season_end=1, i_done_1=2, i_done_2=2, s_idle=2, s_quit=1
-final: season_end=1, i_done_1=2, i_done_2=2, s_idle=3
+final: season_end=1, i_done_1=2, i_done_2=2
+       s_idle + s_quit + s_done = 3
  

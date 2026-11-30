@@ -12,7 +12,7 @@
 - `petrinet/dot.py` draws nets. Each agent gets one palette color, assigned in
   declaration order; `to_dot(place_groups=...)` reuses it for converted nets,
   and a transition takes a color only when all its places share one agent.
-  Places with tokens in a final declaration are double circles. In agent
+  Places contributing to a required positive final total are double circles. In agent
   drawings, dotted `constraint=false` edges join same-label transitions
   without moving the layout. Keep node label text stable: tests match it.
 
@@ -62,8 +62,9 @@ coverage. These are aggregated in the CLI from existing Tina/Muse results.
 
 Semantics to preserve:
 
-- Exact finals require zero at every unlisted place. Unrestricted finals
-  constrain only listed places, including explicit zero counts. Declarations
+- Each `FinalClause` compares token counts or sums using `=`, `>=`, and `<=`.
+  Exact finals require zero at every place absent from all comparisons.
+  Unrestricted finals constrain only listed places, including explicit zeros. Declarations
   form a union; an empty exact final accepts the zero marking, while an empty
   unrestricted final accepts every marking.
 - Completion checks are `AG EF IsFinal` and `AF IsFinal`, without fairness.
@@ -140,8 +141,8 @@ covered separately. Upstream manuals are under `tools/tina/4.0.0/`.
   checks terminal-state semantics, and tests failures after successful
   dead-transition analysis. Preserve the independent expected results when
   extending verification.
-- `test_final_input.py` checks exact/partial final declarations and preservation
-  through conversion and pruning.
+- `test_final_input.py` checks exact and unrestricted comparisons, indexed sums,
+  equivalence to enumerated splits, and preservation through conversion and pruning.
 - `test_agent_completion.py` checks explicit final inference, zero entries,
   missing local finals, alternative finals, synchronization, and global
   interleaving effects on EF/AG EF/AF, including the airport's initially final

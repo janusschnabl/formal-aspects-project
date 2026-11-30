@@ -200,6 +200,81 @@ class Marking:
         return "Marking({" + ", ".join(parts) + "})"
 
 
+# --- final markings -------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TokenConstraint:
+    """Compare the total number of tokens at one or more places to a count."""
+
+    places: tuple[Place, ...]
+    comparison: str
+    count: int
+
+    def __post_init__(self) -> None:
+        if (not isinstance(self.places, tuple) or not self.places
+                or not all(isinstance(p, Place) for p in self.places)):
+            raise PetriNetError("a token constraint needs a nonempty tuple of places")
+        if len(set(self.places)) != len(self.places):
+            raise PetriNetError("a place occurs twice in the same sum")
+        if self.comparison not in ("=", ">=", "<=") or not _is_natural_number(self.count):
+            raise PetriNetError("a token constraint needs =, >=, or <= and a natural number")
+
+    def matches(self, marking: Marking) -> bool:
+        total = sum(marking[p] for p in self.places)
+        if self.comparison == ">=":
+            return total >= self.count
+        if self.comparison == "<=":
+            return total <= self.count
+        return total == self.count
+
+    def __str__(self) -> str:
+        return " + ".join(p.name for p in self.places) + self.comparison + str(self.count)
+
+
+@dataclass(frozen=True)
+class FinalClause:
+    """All comparisons in one final declaration must hold together."""
+
+    constraints: tuple[TokenConstraint, ...]
+    unrestricted: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.unrestricted, bool):
+            raise PetriNetError("unrestricted must be a boolean")
+        if (not isinstance(self.constraints, tuple)
+                or not all(isinstance(c, TokenConstraint) for c in self.constraints)):
+            raise PetriNetError("a final clause needs a tuple of token constraints")
+        keys = {(frozenset(c.places), c.comparison) for c in self.constraints}
+        if len(keys) != len(self.constraints):
+            raise PetriNetError("the same comparison on a place or sum was given twice")
+
+    @classmethod
+    def from_counts(cls, counts: Mapping[Place, int], unrestricted: bool = False) -> FinalClause:
+        return cls(tuple(TokenConstraint((p,), "=", n) for p, n in counts.items()), unrestricted)
+
+    @property
+    def places(self) -> set[Place]:
+        return {p for constraint in self.constraints for p in constraint.places}
+
+    def fixed_counts(self) -> dict[Place, int] | None:
+        """The original place=count representation when the clause has that form."""
+        if any(c.comparison != "=" or len(c.places) != 1 for c in self.constraints):
+            return None
+        return {c.places[0]: c.count for c in self.constraints}
+
+    def matches(self, marking: Marking) -> bool:
+        return ((self.unrestricted or marking.marked_places() <= self.places)
+                and all(c.matches(marking) for c in self.constraints))
+
+    def constraints_over(self, places: set[Place] | frozenset[Place]) -> tuple[TokenConstraint, ...]:
+        """Explicit comparisons within this scope, plus its implicit zeros."""
+        constraints = [c for c in self.constraints if places.issuperset(c.places)]
+        if not self.unrestricted:
+            constraints.extend(TokenConstraint((p,), "=", 0) for p in sorted(places - self.places))
+        return tuple(constraints)
+
+
 # --- the net --------------------------------------------------------------
 
 
@@ -218,6 +293,7 @@ class PetriNet:
         *,
         final_markings: Iterable[Marking] | None = None,
         unrestricted_final_markings: Iterable[Mapping[Place, int]] | None = None,
+        final_clauses: Iterable[FinalClause] = (),
         ctl_properties: Mapping[str, str] | None = None,
     ) -> None:
         self._places = frozenset(places)
@@ -230,22 +306,18 @@ class PetriNet:
         self._check_places_and_transitions()
         self._check_arcs()
         self._check_initial_marking()
-        finals = []
+        clauses = list(final_clauses)
         for marking in (() if final_markings is None else final_markings):
             self._check_marking(marking, "final marking")
-            finals.append(marking)
-        self._final_markings = frozenset(finals)
-        unrestricted = []
+            clauses.append(FinalClause.from_counts({p: marking[p] for p in marking.marked_places()}))
         for clause in (() if unrestricted_final_markings is None else unrestricted_final_markings):
             if not isinstance(clause, Mapping):
                 raise PetriNetError("unrestricted final marking must map places to token counts")
-            for place, count in clause.items():
-                if not isinstance(place, Place) or place not in self._places:
-                    raise PetriNetError(f"unrestricted final marking references unknown place {place!r}")
-                if not _is_natural_number(count):
-                    raise PetriNetError(f"unrestricted final marking: tokens at {place} must be a natural number")
-            unrestricted.append(dict(clause))
-        self._unrestricted_final_markings = tuple(unrestricted)
+            clauses.append(FinalClause.from_counts(clause, unrestricted=True))
+        for clause in clauses:
+            if not isinstance(clause, FinalClause) or not clause.places <= self._places:
+                raise PetriNetError("final clause must contain constraints over the net's places")
+        self._final_clauses = tuple(clauses)
         if ctl_properties is not None and not isinstance(ctl_properties, Mapping):
             raise PetriNetError("CTL properties must map names to formulas")
         self._ctl_properties = dict(ctl_properties or {})
@@ -278,12 +350,19 @@ class PetriNet:
 
     @property
     def final_markings(self) -> frozenset[Marking]:
-        return self._final_markings
+        """Exact declarations giving a fixed count per listed place."""
+        return frozenset(Marking(counts) for clause in self.final_clauses
+                         if not clause.unrestricted and (counts := clause.fixed_counts()) is not None)
 
     @property
     def unrestricted_final_markings(self) -> tuple[dict[Place, int], ...]:
-        """Final clauses whose unlisted places may have any token count."""
-        return tuple(dict(clause) for clause in self._unrestricted_final_markings)
+        """Unrestricted declarations giving a fixed count per listed place."""
+        return tuple(counts for clause in self.final_clauses
+                     if clause.unrestricted and (counts := clause.fixed_counts()) is not None)
+
+    @property
+    def final_clauses(self) -> tuple[FinalClause, ...]:
+        return self._final_clauses
 
     @property
     def ctl_properties(self) -> dict[str, str]:
@@ -291,10 +370,7 @@ class PetriNet:
 
     def is_final(self, marking: Marking) -> bool:
         """Whether any exact or unrestricted final declaration matches."""
-        return marking in self._final_markings or any(
-            all(marking[p] == n for p, n in clause.items())
-            for clause in self._unrestricted_final_markings
-        )
+        return any(clause.matches(marking) for clause in self.final_clauses)
 
     def without_transitions(self, transitions: Iterable[Transition]) -> PetriNet:
         """Return a new net without these transitions and their incident arcs.
@@ -308,8 +384,7 @@ class PetriNet:
         return PetriNet(
             set(self.places), set(self.transitions - removed),
             {arc for arc in self.arcs if arc.transition not in removed},
-            self.initial_marking, final_markings=self.final_markings,
-            unrestricted_final_markings=self.unrestricted_final_markings,
+            self.initial_marking, final_clauses=self.final_clauses,
             ctl_properties=self.ctl_properties,
         )
 
