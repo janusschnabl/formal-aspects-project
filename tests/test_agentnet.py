@@ -60,6 +60,20 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(a.postset("t[2]"), {"p[3]": 1})
         self.assertEqual(net.agents["B"].places, ["q[1][x]", "q[1][y]", "q[2][x]", "q[2][y]", "q[3][x]", "q[3][y]"])
 
+    def test_index_set_size_in_weights_and_initial(self):
+        net = parse(
+            "index: T = 1..3\n"
+            "agent: A\n"
+            "  places: pool, p[i] for i in T\n"
+            "  transitions: t\n"
+            "  arcs: (pool, t, 2 * | T |) (t, p[i]) for i in T\n"
+            "initial: pool=2*|T|, p[1]=|T|\n"
+        )
+        self.assertEqual(net.agents["A"].arcs[("pool", "t")], 6)
+        self.assertEqual(net.initial, {"pool": 6, "p[1]": 3})
+        with self.assertRaisesRegex(ParseError, "unknown index set 'K'"):
+            parse("agent: A\n places: p\n initial: p=|K|")
+
     def test_literal_index_and_spacing(self):
         net = parse("agent: A\n places: p[ 1 ], p[north]\n transitions: t\n arcs: (p[1], t) (t, p[north])")
         self.assertEqual(net.agents["A"].places, ["p[1]", "p[north]"])

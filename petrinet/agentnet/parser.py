@@ -22,6 +22,8 @@ Rules:
     Inside brackets, `v`, `v+1` and `v-1` are replaced by the value.
     Multiple indices use repeated brackets, e.g. q[i][j], never q[i,j].
     Expanded names keep this syntax; checker keywords are allowed.
+  - Arc weights and initial counts may be `|SET|` or `k*|SET|`, the size of an
+    index set times k, e.g. (pool, start, 2*|T|) or pool=2*|T|.
   - `places`, `transitions`, `labels`, `arcs`, `read` belong to the most recent `agent:`.
 """
 
@@ -46,9 +48,10 @@ FOR_RE = re.compile(r"\bfor\b(.*)$")
 BINDING_RE = re.compile(rf"({IDENT})\s+in\s+(\{{[^}}]*\}}|-?\d+\s*\.\.\s*-?\d+|{IDENT})")
 INDEX_DEF_RE = re.compile(rf"({IDENT})\s*=\s*(\{{[^}}]*\}}|-?\d+\s*\.\.\s*-?\d+)")
 BRACKET_RE = re.compile(r"\[([^\]\[]*)\]")
-ARC_RE = re.compile(rf"\(\s*({NAME})\s*,\s*({NAME})\s*(?:,\s*(\d+|\*)\s*)?\)")
+COUNT = rf"(?:\d+\s*\*\s*)?\|\s*{IDENT}\s*\||\d+"   # 3, |T| or 2*|T|
+ARC_RE = re.compile(rf"\(\s*({NAME})\s*,\s*({NAME})\s*(?:,\s*({COUNT}|\*)\s*)?\)")
 READ_RE = re.compile(rf"\(\s*({NAME})\s*,\s*({NAME})\s*\)")
-ASSIGN_RE = re.compile(rf"({NAME})\s*=\s*(\d+)")
+ASSIGN_RE = re.compile(rf"({NAME})\s*=\s*({COUNT})")
 FINAL_RE = final_pattern(NAME)
 LABEL_RE = re.compile(rf"({NAME})\s*=\s*({NAME}|ε)")
 NAME_LIST_RE = re.compile(NAME)
@@ -127,6 +130,17 @@ def _expand(body: str, indices: dict[str, list[IndexValue]], lineno: int) -> lis
         _substitute(body, dict(zip(names, combo)), lineno)
         for combo in itertools.product(*(vals for _, vals in bindings))
     ]
+
+
+def _count(text: str, indices: dict[str, list[IndexValue]], lineno: int) -> int:
+    """Evaluate a COUNT: a number, |SET| (the size of an index set) or k*|SET|."""
+    if "|" not in text:
+        return int(text)
+    factor, _, size = text.rpartition("*")
+    name = size.strip().strip("|").strip()
+    if name not in indices:
+        raise ParseError(lineno, f"unknown index set {name!r} in {text.strip()!r} (define it with 'index: {name} = ...')")
+    return (int(factor) if factor.strip() else 1) * len(indices[name])
 
 
 def _unique(items: list, expanded: bool) -> list:
@@ -232,14 +246,14 @@ def parse(text: str) -> MultiAgentNet:
 
         elif section == "arcs":
             for src, dst, w in _unique([(m.group(1), m.group(2), m.group(3)) for b in bodies for m in _scan(b, ARC_RE, lineno, "arc (expected (x, y), (x, y, n) or (x, y, *))")], len(bodies) > 1):
-                arc_lines.append((lineno, agent, src, dst, VAR if w == "*" else int(w or 1)))
+                arc_lines.append((lineno, agent, src, dst, VAR if w == "*" else _count(w or "1", indices, lineno)))
 
         elif section == "read":
             for p, t in _unique([(m.group(1), m.group(2)) for b in bodies for m in _scan(b, READ_RE, lineno, "read arc (expected (place, transition))")], len(bodies) > 1):
                 read_lines.append((lineno, agent, p, t))
 
         elif section == "initial":
-            entries = [(lineno, m.group(1), int(m.group(2))) for b in bodies for m in _scan(b, ASSIGN_RE, lineno, "marking entry (expected place=N)")]
+            entries = [(lineno, m.group(1), _count(m.group(2), indices, lineno)) for b in bodies for m in _scan(b, ASSIGN_RE, lineno, "marking entry (expected place=N)")]
             initial_lines.extend(_unique(entries, len(bodies) > 1))
         elif section in ("final", "unrestricted final"):
             constraints = [entry for b in bodies for entry in read_final_entries(b, FINAL_RE, lineno)]

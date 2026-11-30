@@ -73,6 +73,8 @@ initial: home=3
 final: done=3
 ```
 
+In agent models, an arc weight or initial count can also be `|T|` or `2*|T|`,
+the size of an index set (times 2), so it follows `index: T = ...` changes.
 Equal non-silent labels synchronize transitions across agents. Paired `*`
 arcs move a variable number of tokens. A `read: (place, transition)` arc
 requires a token without consuming it. Names are global.
