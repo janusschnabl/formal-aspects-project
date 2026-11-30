@@ -12,7 +12,7 @@
 - `petrinet/dot.py` draws nets. Each agent gets one palette color, assigned in
   declaration order; `to_dot(place_groups=...)` reuses it for converted nets,
   and a transition takes a color only when all its places share one agent.
-  Places contributing to a required positive final total are double circles. In agent
+  Final-marking conditions appear in the diagram legend. In agent
   drawings, dotted `constraint=false` edges join same-label transitions
   without moving the layout. Keep node label text stable: tests match it.
 

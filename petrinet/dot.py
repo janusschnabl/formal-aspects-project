@@ -61,15 +61,9 @@ def _group_colors(names: Iterable[str]) -> dict[str, tuple[str, str]]:
     return colors
 
 
-def _final_place_names(finals: Iterable[FinalClause]) -> set[str]:
-    """Highlight places contributing to a required positive final total."""
-    return {p.name for clause in finals for c in clause.constraints
-            if c.count > 0 and c.comparison in ("=", ">=") for p in c.places}
-
-
-def _place_style(final: bool, colors: tuple[str, str]) -> dict[str, str]:
+def _place_style(colors: tuple[str, str]) -> dict[str, str]:
     border, fill = colors
-    return {"shape": "doublecircle" if final else "circle", "color": border, "fillcolor": fill,
+    return {"shape": "circle", "color": border, "fillcolor": fill,
             "style": "filled", "fixedsize": "false", "width": "0.6", "margin": "0.03"}
 
 
@@ -134,7 +128,6 @@ def to_dot(
     pass {t: origin.display_name for t, origin in result.transition_origins.items()}.
     `place_groups` (e.g. the owning agent of each place) colors places; a
     transition takes its group's color when all its places share one group.
-    Places in a required positive final total are drawn as double circles.
     """
     if marking is None:
         marking = net.initial_marking
@@ -143,7 +136,6 @@ def to_dot(
     place_labels = {} if place_labels is None else place_labels
     transition_labels = {} if transition_labels is None else transition_labels
     place_groups = {} if place_groups is None else place_groups
-    final_places = _final_place_names(net.final_clauses)
     # Mapping order decides colors, so agent order matches to_agent_dot.
     colors = _group_colors(place_groups.values())
     writer = _DotWriter()
@@ -153,7 +145,7 @@ def to_dot(
         # The older Graphviz bundled with Tina ignores xlabel. Keep the name
         # and marking in a normal label so every supported renderer shows them.
         name = place_labels.get(p, p.name)
-        style = _place_style(p.name in final_places, colors.get(place_groups.get(p), _NEUTRAL))
+        style = _place_style(colors.get(place_groups.get(p), _NEUTRAL))
         writer.node(ids[p], **style, label=f"{name}\n{marking[p]}" if marking[p] else name)
     for i, t in enumerate(sorted(net.transitions)):
         ids[t] = f"t{i}"
@@ -177,8 +169,6 @@ def to_agent_dot(net: MultiAgentNet) -> str:
     """
     writer = _DotWriter()
     ids: dict[str, str] = {}
-    finals = net.final_clauses
-    final_places = _final_place_names(finals)
     colors = _group_colors(net.agents)
     for i, agent in enumerate(net.agents.values()):
         border, _ = colors[agent.name]
@@ -188,7 +178,7 @@ def to_agent_dot(net: MultiAgentNet) -> str:
         for j, p in enumerate(agent.places):
             ids[p] = f"a{i}_p{j}"
             count = net.initial.get(p, 0)
-            writer.node(ids[p], **_place_style(p in final_places, colors[agent.name]),
+            writer.node(ids[p], **_place_style(colors[agent.name]),
                         label=f"{p}\n{count}" if count else p)
         for j, t in enumerate(agent.transitions):
             ids[t] = f"a{i}_t{j}"
@@ -206,5 +196,5 @@ def to_agent_dot(net: MultiAgentNet) -> str:
             writer.edge(ids[a], ids[b], style="dotted", color="#999999", arrowhead="none",
                         constraint="false", penwidth="1.2")
     legend = ("Same non-silent label = synchronized firing across agents (dotted line).\n"
-              "Dashed read arc: requires a token without consuming it. Double circles mark places in a required positive final total.")
-    return writer.finish(legend + "\n" + _finals_legend(finals))
+              "Dashed read arc: requires a token without consuming it.")
+    return writer.finish(legend + "\n" + _finals_legend(net.final_clauses))
