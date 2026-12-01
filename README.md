@@ -98,8 +98,10 @@ The pipeline reports:
 
 With `--agentnet`, each type reports whether its **local final** can be reached
 from the initial marking, remains reachable from every reachable marking, and
-is reached on every trace. It also reports whether the initial marking is
-locally final for each type. Soundness requires a **global final** to remain
+is reached on every trace. The report shows the CTL formula for each check.
+For example, `AF LocalFinal` asks whether every run visits a local final at
+least once. The initial marking counts as a visit, and the run can continue
+afterward. Soundness requires a **global final** to remain
 reachable. A comparison contributes to a local final when all its places
 belong to that type. A type without such a comparison has no local final.
 See [how local finals become CTL checks](agents/completion.md) for a worked

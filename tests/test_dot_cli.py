@@ -27,18 +27,20 @@ EXAMPLE_PIPELINE_OUTPUT = """Global verification
 
 Agent verification
 ------------------
+  LocalFinal means this type meets its final condition. A visit at the start counts.
+
   Janus
-    Initial marking is locally final: no
-    Can complete from initial marking: yes
-    Option to complete from every reachable marking: yes
-    All traces reach a local final: yes
+    LocalFinal | The initial marking is locally final: no
+    EF LocalFinal | Some run visits a local final: yes
+    AG EF LocalFinal | A local final is reachable from every reachable marking: yes
+    AF LocalFinal | Every run visits a local final at least once: yes
     Reachable deadlock: no
 
   Thomas
-    Initial marking is locally final: no
-    Can complete from initial marking: yes
-    Option to complete from every reachable marking: yes
-    All traces reach a local final: yes
+    LocalFinal | The initial marking is locally final: no
+    EF LocalFinal | Some run visits a local final: yes
+    AG EF LocalFinal | A local final is reachable from every reachable marking: yes
+    AF LocalFinal | Every run visits a local final at least once: yes
     Reachable deadlock: no
 
 Soundness

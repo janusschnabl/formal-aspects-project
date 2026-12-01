@@ -47,6 +47,9 @@ def _print_pipeline_report(report, *, agent_model: bool, verbose: bool = False):
         names = sorted(local_completion.keys() | local_deadlocks.keys())
         if not names:
             print("  No agent types.")
+        if any(local_completion.values()):
+            print("  LocalFinal means this type meets its final condition. A visit at the start counts.")
+            print()
         for index, name in enumerate(names):
             if index:
                 print()
@@ -55,10 +58,10 @@ def _print_pipeline_report(report, *, agent_model: bool, verbose: bool = False):
             if local is None:
                 print("    Completion not checked: no explicit final declarations.")
             else:
-                check("Initial marking is locally final", local["initially_final"], "    ")
-                check("Can complete from initial marking", local["can_complete"], "    ")
-                check("Option to complete from every reachable marking", local["option_to_complete"], "    ")
-                check("All traces reach a local final", local["all_traces_complete"], "    ")
+                check("LocalFinal | The initial marking is locally final", local["initially_final"], "    ")
+                check("EF LocalFinal | Some run visits a local final", local["can_complete"], "    ")
+                check("AG EF LocalFinal | A local final is reachable from every reachable marking", local["option_to_complete"], "    ")
+                check("AF LocalFinal | Every run visits a local final at least once", local["all_traces_complete"], "    ")
             if name in local_deadlocks:
                 check("Reachable deadlock", local_deadlocks[name], "    ")
 

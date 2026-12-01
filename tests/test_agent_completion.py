@@ -158,10 +158,10 @@ class AgentCompletionTests(unittest.TestCase):
                 "Customer": {"initially_final": False, "can_complete": True,
                              "option_to_complete": True, "all_traces_complete": True}, "Resource": None,
             })
-            self.assertIn("  Customer\n    Initial marking is locally final: no", stdout)
-            self.assertIn("    Can complete from initial marking: yes", stdout)
-            self.assertIn("    Option to complete from every reachable marking: yes", stdout)
-            self.assertIn("    All traces reach a local final: yes", stdout)
+            self.assertIn("  Customer\n    LocalFinal | The initial marking is locally final: no", stdout)
+            self.assertIn("    EF LocalFinal | Some run visits a local final: yes", stdout)
+            self.assertIn("    AG EF LocalFinal | A local final is reachable from every reachable marking: yes", stdout)
+            self.assertIn("    AF LocalFinal | Every run visits a local final at least once: yes", stdout)
             self.assertIn("  Resource\n    Completion not checked: no explicit final declarations.", stdout)
 
     def test_airport_can_finish_initially_but_every_type_can_lose_completion(self):

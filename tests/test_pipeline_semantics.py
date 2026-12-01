@@ -366,10 +366,10 @@ class RealPipelineAuditTests(unittest.TestCase):
                     if local is None:
                         self.assertIn("    Completion not checked: no explicit final declarations.", agent_output)
                     else:
-                        for key, label in [("initially_final", "Initial marking is locally final"),
-                                           ("can_complete", "Can complete from initial marking"),
-                                           ("option_to_complete", "Option to complete from every reachable marking"),
-                                           ("all_traces_complete", "All traces reach a local final")]:
+                        for key, label in [("initially_final", "LocalFinal | The initial marking is locally final"),
+                                           ("can_complete", "EF LocalFinal | Some run visits a local final"),
+                                           ("option_to_complete", "AG EF LocalFinal | A local final is reachable from every reachable marking"),
+                                           ("all_traces_complete", "AF LocalFinal | Every run visits a local final at least once")]:
                             self.assertIn(f"    {label}: " + ("yes" if local[key] else "no"), agent_output)
                 for agent_name, reachable in expected["agent_deadlocks"].items():
                     agent_output = proc.stdout.split(f"  {agent_name}\n", 1)[1].split("\n\n", 1)[0]

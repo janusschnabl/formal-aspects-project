@@ -50,7 +50,7 @@ Places owned by other types are unconstrained by Customer's local condition.
 - **Option to complete from every reachable marking (`AG EF`):** at every
   reachable global marking, some continuation can reach this local condition.
   JSON records this as `agent_completion[type]["option_to_complete"]`.
-- **All traces reach a local final (`AF`):** every maximal execution from the
+- **Every run visits a local final at least once (`AF`):** every maximal execution from the
   initial state reaches this local condition. Other types' loops may make this false.
 
 Matching the initial state satisfies `EF` and `AF` immediately. `AG EF` also
@@ -59,13 +59,11 @@ routes back makes it false. Finals do not disable transitions, and none of
 these properties requires staying final after reaching it.
 
 For the airport model, Crew is locally final initially because `Available=2`.
-The CLI reports `Initial marking is locally final: yes` for Crew and `no` for
-Aircraft and Passenger.
-Thus `all traces reach a local final` is true, but its `option_to_complete` is
-false: if all passengers miss their flights, the crew can prepare a flight and
-become stuck with no route back to `Available=2`. Aircraft and Passenger also
-have a false `option_to_complete`, although both can complete along a successful
-execution.
+The CLI shows `AF LocalFinal` as “Every run visits a local final at least once.”
+Crew satisfies it at the start. Aircraft and Passenger both fail it because
+inspection can fail and retry forever before boarding opens. In the regular
+airport model, all three types satisfy `AG EF LocalFinal`: after any finite
+number of retries the inspection can still pass and the flights can finish.
 
 ## Place totals
 
@@ -75,7 +73,7 @@ place may appear in another comparison in that declaration. For example,
 `arrived >= 1` rules out the split where all three passengers missed the flight.
 A new `final:` header starts another alternative.
 
-In the airport example, let `m_i` be the initial passenger count for flight
+In the faulty airport example, let `m_i` be the initial passenger count for flight
 `i`. A global final requires one departed aircraft per flight, both crew
 available, and two conditions on the passenger counts for each flight.
 

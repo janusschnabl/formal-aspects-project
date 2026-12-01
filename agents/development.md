@@ -114,7 +114,7 @@ Counterexamples list the check and applicable agent type by default. `-v` / `--v
 their runs, cycles, and markings; full evidence is always saved in JSON.
 Initial local-final membership is reported per type as `initially_final`,
 evaluated in the same Muse session as the temporal queries. The CLI prints
-`Initial marking is locally final: yes/no` for types with local finals; missing
+the CTL predicate next to each plain-language completion result; missing
 local finals remain unspecified. Soundness aggregation uses the global
 completion option, per-type deadlocks, and source-activity coverage.
 
