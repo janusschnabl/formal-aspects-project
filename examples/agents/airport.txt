@@ -2,74 +2,80 @@
 #   - Aircraft: waits at the gate until prepared, opens boarding, takes its
 #     passengers on board, closes its doors and departs. Once it has departed,
 #     the gate reports the passengers who did not fly as missed (the departed
-#     aircraft only reads Departed[i]).
+#     aircraft only reads departed[i]).
 #   - Crew: a shared pool. Preparing a flight takes two crew members: one
 #     inspects (and repairs and re-inspects on failure), one cleans. Boarding
 #     opens when both are done; one returns to the pool, the other supervises
 #     boarding (read arc) until the doors close.
-#   - Passengers: when boarding opens, a group of passengers goes to the gate
-#     and groups of them board. The rest miss the flight and are reported
+#   - Passengers: when boarding opens, a group of passengers goes to the gate;
+#     while boarding is open, late passengers can still go to the gate one at
+#     a time, and groups board. The rest miss the flight and are reported
 #     missed once it has departed.
 #
 # Transitions with the same label fire together:
 #   prepare[i]: aircraft + 2 crew          open[i]:  aircraft + 2 crew + * passengers
 #   board[i]:   aircraft (reads) + crew (reads) + * passengers
+#   go_gate[i]: aircraft (reads) + 1 passenger
 #   close[i]:   aircraft + crew            miss[i], gate_miss[i]: aircraft (reads) + 1 passenger
 #
 # The doors may close before anyone boards, so a flight can depart with
-# Boarded[i] = 0.
+# boarded[i] = 0.
 #
 # Every flight needs at least 2 passengers: opening boarding sends at least one
-# passenger to the gate, so with one passenger miss[i] would be dead.
+# passenger to the gate, so with one passenger miss[i] and go_gate[i] would be dead.
 
-index: F = 1..2
+index: F = 1..3
 
 agent: Aircraft
-  places: AtGate[i], Preparing[i], Boarding[i], Ready[i], Departed[i] for i in F
-  transitions: ac_prepare[i], ac_open[i], ac_board[i], ac_close[i], depart[i] for i in F
+  places: atgate[i], preparing[i], boarding[i], ready[i], departed[i] for i in F
+  transitions: ac_prepare[i], ac_open[i], ac_go_gate[i], ac_board[i], ac_close[i], depart[i] for i in F
                ac_miss[i], ac_gate_miss[i] for i in F
-  labels: ac_prepare[i]=prepare[i], ac_open[i]=open[i], ac_board[i]=board[i], ac_close[i]=close[i] for i in F
+  labels: ac_prepare[i]=prepare[i], ac_open[i]=open[i], ac_go_gate[i]=go_gate[i] for i in F
+          ac_board[i]=board[i], ac_close[i]=close[i] for i in F
           ac_miss[i]=miss[i], ac_gate_miss[i]=gate_miss[i] for i in F
-  arcs: (AtGate[i], ac_prepare[i]) (ac_prepare[i], Preparing[i]) for i in F
-        (Preparing[i], ac_open[i]) (ac_open[i], Boarding[i]) for i in F
-        (Boarding[i], ac_close[i]) (ac_close[i], Ready[i]) for i in F
-        (Ready[i], depart[i]) (depart[i], Departed[i]) for i in F
-  read: (Boarding[i], ac_board[i]) (Departed[i], ac_miss[i]) (Departed[i], ac_gate_miss[i]) for i in F
+  arcs: (atgate[i], ac_prepare[i]) (ac_prepare[i], preparing[i]) for i in F
+        (preparing[i], ac_open[i]) (ac_open[i], boarding[i]) for i in F
+        (boarding[i], ac_close[i]) (ac_close[i], ready[i]) for i in F
+        (ready[i], depart[i]) (depart[i], departed[i]) for i in F
+  read: (boarding[i], ac_go_gate[i]) (boarding[i], ac_board[i]) for i in F
+        (departed[i], ac_miss[i]) (departed[i], ac_gate_miss[i]) for i in F
 
 agent: Crew
-  places: Available
-          Inspecting[i], Fixing[i], Inspected[i], Cleaning[i], CleanDone[i], Supervising[i] for i in F
+  places: available
+          inspecting[i], fixing[i], inspected[i], cleaning[i], cleanDone[i], supervising[i] for i in F
   transitions: crew_prepare[i], inspect_fail[i], retry[i], inspect_pass[i] for i in F
                clean_done[i], crew_open[i], crew_board[i], crew_close[i] for i in F
   labels: crew_prepare[i]=prepare[i], crew_open[i]=open[i] for i in F
           crew_board[i]=board[i], crew_close[i]=close[i] for i in F
-  arcs: (Available, crew_prepare[i], 2) (crew_prepare[i], Inspecting[i]) (crew_prepare[i], Cleaning[i]) for i in F
-        (Inspecting[i], inspect_fail[i]) (inspect_fail[i], Fixing[i]) for i in F
-        (Fixing[i], retry[i]) (retry[i], Inspecting[i]) for i in F
-        (Inspecting[i], inspect_pass[i]) (inspect_pass[i], Inspected[i]) for i in F
-        (Cleaning[i], clean_done[i]) (clean_done[i], CleanDone[i]) for i in F
-        (Inspected[i], crew_open[i]) (CleanDone[i], crew_open[i]) for i in F
-        (crew_open[i], Supervising[i]) (crew_open[i], Available) for i in F
-        (Supervising[i], crew_close[i]) (crew_close[i], Available) for i in F
-  read: (Supervising[i], crew_board[i]) for i in F
+  arcs: (available, crew_prepare[i], 2) (crew_prepare[i], inspecting[i]) (crew_prepare[i], cleaning[i]) for i in F
+        (inspecting[i], inspect_fail[i]) (inspect_fail[i], fixing[i]) for i in F
+        (fixing[i], retry[i]) (retry[i], inspecting[i]) for i in F
+        (inspecting[i], inspect_pass[i]) (inspect_pass[i], inspected[i]) for i in F
+        (cleaning[i], clean_done[i]) (clean_done[i], cleanDone[i]) for i in F
+        (inspected[i], crew_open[i]) (cleanDone[i], crew_open[i]) for i in F
+        (crew_open[i], supervising[i]) (crew_open[i], available) for i in F
+        (supervising[i], crew_close[i]) (crew_close[i], available) for i in F
+  read: (supervising[i], crew_board[i]) for i in F
 
 agent: Passenger
-  places: Waiting[i], PaxAtGate[i], Boarded[i], Missed[i] for i in F
-  transitions: pax_open[i], pax_board[i], pax_miss[i], pax_gate_miss[i] for i in F
-  labels: pax_open[i]=open[i], pax_board[i]=board[i] for i in F
+  places: waiting[i], paxatgate[i], boarded[i], missed[i] for i in F
+  transitions: pax_open[i], pax_go_gate[i], pax_board[i], pax_miss[i], pax_gate_miss[i] for i in F
+  labels: pax_open[i]=open[i], pax_go_gate[i]=go_gate[i], pax_board[i]=board[i] for i in F
           pax_miss[i]=miss[i], pax_gate_miss[i]=gate_miss[i] for i in F
-  arcs: (Waiting[i], pax_open[i], *) (pax_open[i], PaxAtGate[i], *) for i in F
-        (PaxAtGate[i], pax_board[i], *) (pax_board[i], Boarded[i], *) for i in F
-        (Waiting[i], pax_miss[i]) (pax_miss[i], Missed[i]) for i in F
-        (PaxAtGate[i], pax_gate_miss[i]) (pax_gate_miss[i], Missed[i]) for i in F
+  arcs: (waiting[i], pax_open[i], *) (pax_open[i], paxatgate[i], *) for i in F
+        (waiting[i], pax_go_gate[i]) (pax_go_gate[i], paxatgate[i]) for i in F
+        (paxatgate[i], pax_board[i], *) (pax_board[i], boarded[i], *) for i in F
+        (waiting[i], pax_miss[i]) (pax_miss[i], missed[i]) for i in F
+        (paxatgate[i], pax_gate_miss[i]) (pax_gate_miss[i], missed[i]) for i in F
 
-# c = 2 crew, m_1 = 2 and m_2 = 3 passengers.
-initial: Available=2
-         AtGate[i]=1 for i in F
-         Waiting[1]=2, Waiting[2]=3
+# c = 2 crew, m_1 = 2, m_2 = 3 and m_3 = 10 passengers.
+initial: available=2
+         atgate[i]=1 for i in F
+         waiting[1]=2, waiting[2]=3, waiting[3]=10
 
 # M_F: every aircraft departed, all crew available, every passenger boarded or missed.
-final: Available=2
-       Departed[i]=1 for i in F
-       Missed[1] + Boarded[1] = 2
-       Missed[2] + Boarded[2] = 3
+final: available=2
+       departed[i]=1 for i in F
+       missed[1] + boarded[1] = 2
+       missed[2] + boarded[2] = 3
+       missed[3] + boarded[3] = 10
