@@ -68,11 +68,7 @@ def _print_pipeline_report(report, *, agent_model: bool, verbose: bool = False):
         for name, holds in report["properties"].items():
             check(name, holds)
 
-    if report.get("traces") and not verbose:
-        print()
-        print(f"Counterexamples: {len(report['traces'])} (use --verbose to show; full traces are saved in JSON).")
-
-    if report.get("traces") and verbose:
+    if report.get("traces"):
         print()
         section("Counterexamples")
 
@@ -88,6 +84,8 @@ def _print_pipeline_report(report, *, agent_model: bool, verbose: bool = False):
         for trace in report["traces"]:
             scope = trace["section"] + (f".{trace['agent']}" if "agent" in trace else "")
             print(f"  {scope}.{trace['property']}")
+            if not verbose:
+                continue
             if trace["kind"] != "unreachable":
                 print(f"    Run: {steps_text(trace['prefix'])}")
                 if trace["cycle"]:
@@ -97,6 +95,8 @@ def _print_pipeline_report(report, *, agent_model: bool, verbose: bool = False):
             marking = ", ".join(f"{p}={n}" for p, n in trace["marking"].items()) or "(all places empty)"
             print(f"    Marking: {marking}")
             print(f"    {trace['reason']}")
+        if not verbose:
+            print("  Use --verbose to show full traces, or see the JSON report.")
 
     if agent_model:
         print()

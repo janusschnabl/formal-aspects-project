@@ -110,7 +110,7 @@ reports source-activity coverage separately, including when none are dead.
 optional CTL properties, and soundness under separate headings. Soundness shows
 each requirement as PASS/FAIL (SKIP for missing global finals), lists every
 deadlocked type, and identifies dead activities by name and local members.
-Counterexamples are summarized by count by default. `-v` / `--verbose` prints
+Counterexamples list the check and applicable agent type by default. `-v` / `--verbose` prints
 their runs, cycles, and markings; full evidence is always saved in JSON.
 Initial local-final membership is reported per type as `initially_final`,
 evaluated in the same Muse session as the temporal queries. The CLI prints

@@ -185,7 +185,10 @@ class WitnessTests(unittest.TestCase):
                         self.assertIn("Passenger.pax_open[", stdout)
                     else:
                         original_traces = report["traces"]
-                        self.assertIn(f"Counterexamples: {len(original_traces)} (use --verbose", stdout)
+                        summary = stdout.split("Counterexamples\n", 1)[1].split("Use --verbose", 1)[0]
+                        for trace in original_traces:
+                            label = ".".join(trace[k] for k in ("section", "agent", "property") if k in trace)
+                            self.assertIn(f"  {label}", summary.splitlines())
                         self.assertNotIn("    Run:", stdout)
                         self.assertNotIn("Repeat forever:", stdout)
 
