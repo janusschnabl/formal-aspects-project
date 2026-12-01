@@ -373,19 +373,19 @@ class RealPipelineAuditTests(unittest.TestCase):
                             self.assertIn(f"    {label}: " + ("yes" if local[key] else "no"), agent_output)
                 for agent_name, reachable in expected["agent_deadlocks"].items():
                     agent_output = proc.stdout.split(f"  {agent_name}\n", 1)[1].split("\n\n", 1)[0]
-                    self.assertIn("    Reachable deadlock: " + ("yes" if reachable else "no"), agent_output)
+                    self.assertIn("    EF ((- LocalFinal) /\\ (- EF CanAct)) | This type can become unfinished and permanently unable to act: " + ("yes" if reachable else "no"), agent_output)
                     self.assertEqual(f"    Deadlocked type: {agent_name}\n" in proc.stdout, reachable)
                 self.assertIn("  [FAIL] No dead source activities" if dead_activities else
                               "  [PASS] No dead source activities", proc.stdout)
                 for activity in dead_activities:
                     members = ", ".join(f"{a}.{t}" for a, t in sorted(activity.members))
                     self.assertIn(f"    Dead source activity: {activity.name} ({members})", proc.stdout)
-                for key, label in [("reachable", "Reachable deadlock"),
-                                   ("non_final_reachable", "Reachable non-final deadlock")]:
+                for key, label in [("reachable", "EF IsDeadlock | Some run reaches a marking with no enabled transition"),
+                                   ("non_final_reachable", "EF (IsDeadlock /\\ (- IsFinal)) | Some run ends in a non-final deadlock")]:
                     self.assertIn(f"{label}: " + ("yes" if expected["deadlocks"][key] else "no"), proc.stdout)
                 if source.finals or source.unrestricted_finals:
-                    self.assertIn("Option to complete from every reachable marking:", proc.stdout)
-                    self.assertIn("All traces eventually reach a final marking:", proc.stdout)
+                    self.assertIn("AG (EF IsFinal) | A global final is reachable from every reachable marking:", proc.stdout)
+                    self.assertIn("AF IsFinal | Every run visits a global final at least once:", proc.stdout)
                 else:
                     self.assertIsNone(report["completion"])
                     self.assertIn("Completion not checked: no final declarations.", proc.stdout)

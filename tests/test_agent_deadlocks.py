@@ -123,8 +123,8 @@ class AgentDeadlockTests(unittest.TestCase):
             self.assertEqual(report["removed_transitions"], ["serve__k_Customer_1", "serve__k_Customer_2"])
             customer = stdout.split("  Customer\n", 1)[1].split("\n\n", 1)[0]
             clerk = stdout.split("  Clerk\n", 1)[1].split("\n\n", 1)[0]
-            self.assertIn("    Reachable deadlock: yes", customer)
-            self.assertIn("    Reachable deadlock: no", clerk)
+            self.assertIn("    EF ((- LocalFinal) /\\ (- EF CanAct)) | This type can become unfinished and permanently unable to act: yes", customer)
+            self.assertIn("    EF ((- LocalFinal) /\\ (- EF CanAct)) | This type can become unfinished and permanently unable to act: no", clerk)
             self.assertNotIn("serve__k_Customer_", Path(f"{prefix}-pruned.net").read_text())
 
 

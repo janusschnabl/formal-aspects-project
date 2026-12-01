@@ -20,28 +20,29 @@ from tests.test_conversion import EXAMPLES, INDEXED, PAIRS
 EXAMPLE_PIPELINE_OUTPUT = """Global verification
 -------------------
   Dead converted transitions: 0
-  Reachable deadlock: yes
-  Reachable non-final deadlock: no
-  Option to complete from every reachable marking: yes
-  All traces eventually reach a final marking: yes
+  EF IsDeadlock | Some run reaches a marking with no enabled transition: yes
+  EF (IsDeadlock /\\ (- IsFinal)) | Some run ends in a non-final deadlock: no
+  AG (EF IsFinal) | A global final is reachable from every reachable marking: yes
+  AF IsFinal | Every run visits a global final at least once: yes
 
 Agent verification
 ------------------
   LocalFinal means this type meets its final condition. A visit at the start counts.
+  CanAct means a transition involving this type is enabled.
 
   Janus
     LocalFinal | The initial marking is locally final: no
     EF LocalFinal | Some run visits a local final: yes
     AG EF LocalFinal | A local final is reachable from every reachable marking: yes
     AF LocalFinal | Every run visits a local final at least once: yes
-    Reachable deadlock: no
+    EF ((- LocalFinal) /\\ (- EF CanAct)) | This type can become unfinished and permanently unable to act: no
 
   Thomas
     LocalFinal | The initial marking is locally final: no
     EF LocalFinal | Some run visits a local final: yes
     AG EF LocalFinal | A local final is reachable from every reachable marking: yes
     AF LocalFinal | Every run visits a local final at least once: yes
-    Reachable deadlock: no
+    EF ((- LocalFinal) /\\ (- EF CanAct)) | This type can become unfinished and permanently unable to act: no
 
 Soundness
 ---------
@@ -425,7 +426,7 @@ class RealGraphvizTests(unittest.TestCase):
             self.assertEqual(run_cli([standard, "--pipeline", str(Path(tmp) / "two_dead")]),
                              (0, "Global verification\n-------------------\n"
                               "  Dead transitions: 2\n    t3\n    t4\n"
-                              "  Reachable deadlock: no\n  Reachable non-final deadlock: no\n"
+                              "  EF IsDeadlock | Some run reaches a marking with no enabled transition: no\n  EF (IsDeadlock /\\ (- IsFinal)) | Some run ends in a non-final deadlock: no\n"
                               "  Completion not checked: no final declarations.\n", ""))
             report = json.loads((Path(tmp) / "two_dead-results.json").read_text())
             self.assertEqual(report["removed_transitions"], ["t3", "t4"])

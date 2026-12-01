@@ -30,14 +30,14 @@ def _print_pipeline_report(report, *, agent_model: bool, verbose: bool = False):
     for name in dead:
         print(f"    {name}")
     deadlocks = report["deadlocks"]
-    check("Reachable deadlock", deadlocks["reachable"])
-    check("Reachable non-final deadlock", deadlocks["non_final_reachable"])
+    check("EF IsDeadlock | Some run reaches a marking with no enabled transition", deadlocks["reachable"])
+    check("EF (IsDeadlock /\\ (- IsFinal)) | Some run ends in a non-final deadlock", deadlocks["non_final_reachable"])
     completion = report["completion"]
     if completion is None:
         print("  Completion not checked: no final declarations.")
     else:
-        check("Option to complete from every reachable marking", completion["option_to_complete"])
-        check("All traces eventually reach a final marking", completion["all_traces_complete"])
+        check("AG (EF IsFinal) | A global final is reachable from every reachable marking", completion["option_to_complete"])
+        check("AF IsFinal | Every run visits a global final at least once", completion["all_traces_complete"])
 
     if agent_model:
         print()
@@ -47,8 +47,9 @@ def _print_pipeline_report(report, *, agent_model: bool, verbose: bool = False):
         names = sorted(local_completion.keys() | local_deadlocks.keys())
         if not names:
             print("  No agent types.")
-        if any(local_completion.values()):
+        else:
             print("  LocalFinal means this type meets its final condition. A visit at the start counts.")
+            print("  CanAct means a transition involving this type is enabled.")
             print()
         for index, name in enumerate(names):
             if index:
@@ -63,7 +64,11 @@ def _print_pipeline_report(report, *, agent_model: bool, verbose: bool = False):
                 check("AG EF LocalFinal | A local final is reachable from every reachable marking", local["option_to_complete"], "    ")
                 check("AF LocalFinal | Every run visits a local final at least once", local["all_traces_complete"], "    ")
             if name in local_deadlocks:
-                check("Reachable deadlock", local_deadlocks[name], "    ")
+                check(
+                    "EF ((- LocalFinal) /\\ (- EF CanAct)) | "
+                    "This type can become unfinished and permanently unable to act",
+                    local_deadlocks[name], "    ",
+                )
 
     if report["properties"]:
         print()

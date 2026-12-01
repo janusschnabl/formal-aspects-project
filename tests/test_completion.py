@@ -112,8 +112,8 @@ class CompletionTests(unittest.TestCase):
             prefix = Path(tmp) / "out"
             status, stdout, stderr = run_cli([str(source), "--pipeline", str(prefix), "--timeout", "15"])
             self.assertEqual((status, stderr), (0, ""))
-            self.assertIn("Option to complete from every reachable marking: yes", stdout)
-            self.assertIn("All traces eventually reach a final marking: no", stdout)
+            self.assertIn("AG (EF IsFinal) | A global final is reachable from every reachable marking: yes", stdout)
+            self.assertIn("AF IsFinal | Every run visits a global final at least once: no", stdout)
             report = json.loads(Path(f"{prefix}-results.json").read_text())
             self.assertEqual(report["status"], "complete")
             self.assertEqual(report["completion"], {"option_to_complete": True, "all_traces_complete": False})
