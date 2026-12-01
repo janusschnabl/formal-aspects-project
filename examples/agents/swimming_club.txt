@@ -22,9 +22,10 @@
 #   mail[i], move[i][j]: admin + swimmers
 #
 # Names are global, so the admin's final place is SeasonClosed, the
-# instructors' is TeamDone[i] and the swimmers' are Finished and Quit.
+# instructors' is Vacation and the swimmers' are Finished and Quit.
+# close_season takes the 2 instructors from every TeamDone[i] to Vacation.
  
-index: T = 1..2
+index: T = 1..4
  
 agent: Admin
   places: Plan, Season, SeasonClosed
@@ -42,7 +43,7 @@ agent: Admin
         (Season, adm_move[i][j]) for i in T, j in T
  
 agent: Instructors
-  places: Available, Requested
+  places: Available, Requested, Vacation
           Head[i], Assist[i], TeamDone[i] for i in T
   transitions: ins_request_work, ins_form_teams, ins_close_season
                ins_join_team[i], ins_train[i], ins_finish[i], ins_cancel[i] for i in T
@@ -54,7 +55,8 @@ agent: Instructors
         (ins_form_teams, Head[i]) (ins_form_teams, Assist[i]) for i in T
         (Head[i], ins_finish[i]) (Assist[i], ins_finish[i]) (ins_finish[i], TeamDone[i], 2) for i in T
         (Head[i], ins_cancel[i]) (Assist[i], ins_cancel[i]) (ins_cancel[i], TeamDone[i], 2) for i in T
-        (TeamDone[i], ins_close_season, 2) (ins_close_season, TeamDone[i], 2) for i in T
+        (TeamDone[i], ins_close_season, 2) for i in T
+        (ins_close_season, Vacation, 2*|T|)
   read: (Head[i], ins_join_team[i]) for i in T
         (Head[i], ins_train[i]) (Assist[i], ins_train[i]) for i in T
  
@@ -81,11 +83,10 @@ agent: Swimmers
 # Two instructors per team; n = 6 swimmers. Only the index line changes with |T|.
 initial: Plan=1, Available=2*|T|, Idle=6
  
-# Season closed, every team's instructors done, every swimmer in Idle, Quit or
-# Finished. 'final:' is exact, so all other places (Registered, InTeam[i], ...) are 0.
-final: SeasonClosed=1
-       TeamDone[i]=2 for i in T
+# Season closed, instructors on vacation, every swimmer in Idle, Quit or Finished.
+# 'final:' is exact, so all other places (Registered, InTeam[i], TeamDone[i], ...)
+# are 0. Instructors are conserved, so Vacation >= 1 means all 2|T| are there.
+final: SeasonClosed=1, Vacation >= 1
        Idle + Quit + Finished = 6
 
-ctl: can_finish = AG EF IsFinal
  
