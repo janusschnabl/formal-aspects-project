@@ -24,7 +24,7 @@
 # Every flight needs at least 2 passengers: opening boarding sends at least one
 # passenger to the gate, so with one passenger miss[i] and go_gate[i] would be dead.
 
-index: F = 1..3
+index: F = 1..1
 
 agent: Aircraft
   places: atgate[i], preparing[i], boarding[i], ready[i], departed[i] for i in F
@@ -68,14 +68,12 @@ agent: Passenger
         (waiting[i], pax_miss[i]) (pax_miss[i], missed[i]) for i in F
         (paxatgate[i], pax_gate_miss[i]) (pax_gate_miss[i], missed[i]) for i in F
 
-# c = 2 crew, m_1 = 2, m_2 = 3 and m_3 = 10 passengers.
+# c = 2 crew and one flight with m_1 = 4 passengers (the run in Table 1 of the report).
 initial: available=2
          atgate[i]=1 for i in F
-         waiting[1]=2, waiting[2]=3, waiting[3]=10
+         waiting[1]=4
 
 # M_F: every aircraft departed, all crew available, every passenger boarded or missed.
 final: available=2
        departed[i]=1 for i in F
-       missed[1] + boarded[1] = 2
-       missed[2] + boarded[2] = 3
-       missed[3] + boarded[3] = 10
+       missed[1] + boarded[1] = 4
