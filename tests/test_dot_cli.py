@@ -1,7 +1,6 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,7 +13,8 @@ from petrinet import Marking, PetriNet, PetriNetError, Place, Transition
 from petrinet import agentnet
 from petrinet.__main__ import main
 from petrinet.dot import GraphvizError, render_svg, to_agent_dot, to_dot
-from tests.test_conversion import EXAMPLES, INDEXED, PAIRS
+from tests import AGENT_NETS, NETS
+from tests.test_conversion import INDEXED, PAIRS
 
 
 EXAMPLE_PIPELINE_OUTPUT = """Global verification
@@ -78,7 +78,7 @@ class DotTests(unittest.TestCase):
         self.assertEqual(text, to_dot(result.net, transition_labels=labels))
 
     def test_raw_diagram_preserves_agents_locals_reads_and_stars(self):
-        source = agentnet.load(os.path.join(EXAMPLES, "shop.txt"))
+        source = agentnet.load(AGENT_NETS / "shop.txt")
         raw = to_agent_dot(source)
         self.assertIn("subgraph cluster_a0", raw)
         self.assertIn("subgraph cluster_a1", raw)
@@ -130,7 +130,7 @@ class CliTests(unittest.TestCase):
             with mock.patch("petrinet.__main__.to_agent_dot") as raw, \
                     mock.patch("petrinet.__main__.to_dot") as dot, \
                     mock.patch("petrinet.__main__.render_svg") as svg:
-                status, _, stderr = run_cli([os.path.join(EXAMPLES, "example.txt"), "--agentnet",
+                status, _, stderr = run_cli([str(AGENT_NETS / "example.txt"), "--agentnet",
                                              "--pipeline", str(prefix), "--no-graphviz"])
             self.assertEqual((status, stderr), (0, ""))
             for diagram_step in (raw, dot, svg):
@@ -162,7 +162,7 @@ class CliTests(unittest.TestCase):
                 self.assertFalse(Path(f"{prefix}-pruned.net").exists())
                 return []
             check.side_effect = verify_original_before_check
-            self.assertEqual(run_cli([os.path.join(EXAMPLES, "example.txt"), "--agentnet",
+            self.assertEqual(run_cli([str(AGENT_NETS / "example.txt"), "--agentnet",
                                       "--pipeline", str(prefix), "--timeout", "10"]),
                              (0, EXAMPLE_PIPELINE_OUTPUT, ""))
             load.assert_called_once()
@@ -203,7 +203,7 @@ class CliTests(unittest.TestCase):
                     "agent_completion": {}, "agent_deadlocks": {},
                 }):
             prefix = Path(tmp) / "example"
-            args = [os.path.join(EXAMPLES, "example.txt"), "--agentnet", "--pipeline", str(prefix)]
+            args = [str(AGENT_NETS / "example.txt"), "--agentnet", "--pipeline", str(prefix)]
             self.assertEqual(run_cli(args)[0], 0)
             self.assertEqual(run_cli(args), (2, "", "error: timed out\n"))
             report = json.loads(Path(f"{prefix}-results.json").read_text())
@@ -233,7 +233,7 @@ class CliTests(unittest.TestCase):
                 mock.patch("petrinet.__main__.render_svg", side_effect=["<svg/>", GraphvizError("pruned render failed")]), \
                 mock.patch("petrinet.__main__.tina.dead_transitions", return_value=[Transition("t3"), Transition("t4")]):
             prefix = Path(tmp) / "example"
-            source = os.path.join(os.path.dirname(__file__), "nets", "two_dead.txt")
+            source = str(NETS / "two_dead.txt")
             self.assertEqual(run_cli([source, "--pipeline", str(prefix)])[0], 2)
             self.assertTrue(Path(f"{prefix}.svg").exists())
             self.assertFalse(Path(f"{prefix}-pruned.net").exists())
@@ -267,7 +267,7 @@ class CliTests(unittest.TestCase):
                 mock.patch("petrinet.__main__.render_svg", side_effect=GraphvizError("render failed")), \
                 mock.patch("petrinet.__main__.tina.dead_transitions") as check:
             prefix = Path(tmp) / "out" / "example"
-            self.assertEqual(run_cli([os.path.join(EXAMPLES, "example.txt"), "--agentnet", "--pipeline", str(prefix)]),
+            self.assertEqual(run_cli([str(AGENT_NETS / "example.txt"), "--agentnet", "--pipeline", str(prefix)]),
                              (2, "", "error: render failed\n"))
             self.assertFalse(prefix.parent.exists())
             check.assert_not_called()
@@ -279,7 +279,7 @@ class CliTests(unittest.TestCase):
                 mock.patch("petrinet.__main__.tina.dead_transitions") as check:
             prefix = Path(tmp) / "new folder" / "example"
             status, out, err = run_cli([
-                os.path.join(EXAMPLES, "example.txt"), "--agentnet", "--render", str(prefix),
+                str(AGENT_NETS / "example.txt"), "--agentnet", "--render", str(prefix),
                 "--graphviz", "path with spaces/dot",
             ])
             self.assertEqual((status, out, err), (0, "", ""))
@@ -299,13 +299,13 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch("petrinet.dot.subprocess.run", return_value=subprocess.CompletedProcess([], 0, "<svg/>", "")) as render:
             prefix = Path(tmp) / "standard"
-            path = os.path.join(os.path.dirname(__file__), "nets", "two_dead.txt")
+            path = str(NETS / "two_dead.txt")
             self.assertEqual(run_cli([path, "--render", str(prefix)]), (0, "", ""))
             render.assert_called_once()
             self.assertEqual(len(list(Path(tmp).iterdir())), 3)
 
     def test_render_failure_does_not_overwrite_existing_exports(self):
-        path = os.path.join(EXAMPLES, "example.txt")
+        path = str(AGENT_NETS / "example.txt")
         for error in [FileNotFoundError(), subprocess.TimeoutExpired("dot", 60)]:
             with self.subTest(error=type(error)), tempfile.TemporaryDirectory() as tmp, \
                     mock.patch("petrinet.dot.subprocess.run", side_effect=error):
@@ -332,7 +332,7 @@ class CliTests(unittest.TestCase):
                 mock.patch("petrinet.__main__.tina.dead_transitions") as check:
             tina_file, dot_file, raw_file = [Path(tmp) / name for name in ("shop.net", "shop.dot", "shop-agent.dot")]
             status, out, err = run_cli([
-                os.path.join(EXAMPLES, "shop.txt"), "--agentnet", "--emit", str(tina_file),
+                str(AGENT_NETS / "shop.txt"), "--agentnet", "--emit", str(tina_file),
                 "--dot", str(dot_file), "--raw-dot", str(raw_file),
             ])
             self.assertEqual((status, out, err), (0, "", ""))
@@ -357,7 +357,7 @@ class CliTests(unittest.TestCase):
     def test_stdout_exports(self):
         for flag in ["--emit", "--dot", "--raw-dot"]:
             with self.subTest(flag=flag):
-                status, out, err = run_cli([os.path.join(EXAMPLES, "shop.txt"), "--agentnet", flag, "-"])
+                status, out, err = run_cli([str(AGENT_NETS / "shop.txt"), "--agentnet", flag, "-"])
                 self.assertEqual((status, err), (0, ""))
                 self.assertTrue(out.startswith("pl " if flag == "--emit" else "digraph net {"))
 
@@ -399,13 +399,13 @@ class CliTests(unittest.TestCase):
             self.assertEqual(run_cli([str(path), "--agentnet", "--emit", "-"]), (0, "\n", ""))
 
     def test_standard_net_export(self):
-        path = os.path.join(os.path.dirname(__file__), "nets", "two_dead.txt")
+        path = str(NETS / "two_dead.txt")
         status, out, err = run_cli([path, "--dot", "-"])
         self.assertEqual((status, err), (0, ""))
         self.assertIn('label="p1\\n1"', out)
 
     def test_converted_net_uses_tina_by_default(self):
-        path = os.path.join(EXAMPLES, "shop.txt")
+        path = str(AGENT_NETS / "shop.txt")
         with mock.patch("petrinet.__main__.tina.dead_transitions", return_value=[]) as check:
             self.assertEqual(run_cli([path, "--agentnet"]), (0, "No dead transitions.\n", ""))
             self.assertEqual(len(check.call_args.args[0].transitions), 12)
@@ -416,13 +416,13 @@ class RealGraphvizTests(unittest.TestCase):
     def test_full_pipeline_draws_both_models_and_checks_with_real_tina(self):
         with tempfile.TemporaryDirectory() as tmp:
             prefix = Path(tmp) / "output folder" / "example"
-            self.assertEqual(run_cli([os.path.join(EXAMPLES, "example.txt"), "--agentnet",
+            self.assertEqual(run_cli([str(AGENT_NETS / "example.txt"), "--agentnet",
                                       "--pipeline", str(prefix), "--timeout", "15"]),
                              (0, EXAMPLE_PIPELINE_OUTPUT, ""))
             for suffix in [".svg", "-agent.svg"]:
                 self.assertEqual(ElementTree.parse(f"{prefix}{suffix}").getroot().tag,
                                  "{http://www.w3.org/2000/svg}svg")
-            standard = os.path.join(os.path.dirname(__file__), "nets", "two_dead.txt")
+            standard = str(NETS / "two_dead.txt")
             self.assertEqual(run_cli([standard, "--pipeline", str(Path(tmp) / "two_dead")]),
                              (0, "Global verification\n-------------------\n"
                               "  Dead transitions: 2\n    t3\n    t4\n"
@@ -439,7 +439,7 @@ class RealGraphvizTests(unittest.TestCase):
             self.assertNotIn("tr {t4}", pruned_text)
             self.assertEqual(ElementTree.parse(Path(tmp) / "two_dead-pruned.svg").getroot().tag,
                              "{http://www.w3.org/2000/svg}svg")
-            all_dead_source = Path(EXAMPLES).parent / "simple.txt"
+            all_dead_source = NETS / "simple.txt"
             self.assertEqual(run_cli([str(all_dead_source), "--pipeline", str(Path(tmp) / "all_dead")])[0], 0)
             report = json.loads((Path(tmp) / "all_dead-results.json").read_text())
             self.assertEqual(report["after"]["transitions"], 0)
@@ -450,7 +450,7 @@ class RealGraphvizTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             prefix = Path(tmp) / "folder with spaces" / "example"
             status, out, err = run_cli([
-                os.path.join(EXAMPLES, "example.txt"), "--agentnet", "--render", str(prefix),
+                str(AGENT_NETS / "example.txt"), "--agentnet", "--render", str(prefix),
             ])
             self.assertEqual((status, out, err), (0, "", ""))
             self.assertEqual(len(list(prefix.parent.iterdir())), 5)
@@ -458,7 +458,7 @@ class RealGraphvizTests(unittest.TestCase):
                 self.assertEqual(ElementTree.parse(svg).getroot().tag, "{http://www.w3.org/2000/svg}svg")
 
     def test_converted_and_raw_diagrams_render_as_svg(self):
-        source = agentnet.load(os.path.join(EXAMPLES, "shop.txt"))
+        source = agentnet.load(AGENT_NETS / "shop.txt")
         result = agentnet.convert(source)
         for text in [to_agent_dot(source), to_dot(result.net),
                      to_dot(PetriNet({Place('p"\\\nq')}, set(), set()))]:

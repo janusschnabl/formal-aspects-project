@@ -1,9 +1,9 @@
-import os
 import unittest
 
 from petrinet.agentnet import VAR, ParseError, load, parse
+from tests import AGENT_NETS
 
-SHOP = os.path.join(os.path.dirname(__file__), "..", "examples", "agents", "shop.txt")
+SHOP = AGENT_NETS / "shop.txt"
 
 
 class ShopExampleTests(unittest.TestCase):

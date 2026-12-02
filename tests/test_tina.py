@@ -10,11 +10,11 @@ from unittest import mock
 from petrinet import InputArc, Marking, OutputArc, PetriNet, Place, Transition
 from petrinet import agentnet, explore, tina
 from petrinet.parser import load, parse
+from tests import AGENT_NETS, NETS
 from tests.test_conversion import INDEXED, PAIRS
 from tests.test_dot_cli import run_cli
 
 
-ROOT = Path(__file__).resolve().parent.parent
 try:
     TINA = tina.resolve_executable()
 except tina.TinaError:
@@ -120,14 +120,14 @@ class TinaResultTests(unittest.TestCase):
 class TinaCliTests(unittest.TestCase):
     def test_default_checker_uses_tina_without_backend_flags(self):
         with mock.patch("petrinet.__main__.tina.dead_transitions", return_value=[]) as check:
-            self.assertEqual(run_cli([str(ROOT / "examples/two_dead.txt"), "--timeout", "10"]),
+            self.assertEqual(run_cli([str(NETS / "two_dead.txt"), "--timeout", "10"]),
                              (0, "No dead transitions.\n", ""))
             self.assertEqual(check.call_args.args[1:], (None, 10))
 
     def test_selecting_tina_passes_executable_and_timeout(self):
         with mock.patch("petrinet.__main__.tina.dead_transitions", return_value=[Transition("t3")]) as check:
             status, out, err = run_cli([
-                str(ROOT / "examples/two_dead.txt"), "--tina", "C:/tools/tina.exe", "--timeout", "5"
+                str(NETS / "two_dead.txt"), "--tina", "C:/tools/tina.exe", "--timeout", "5"
             ])
         self.assertEqual((status, out, err), (0, "Dead transitions:\n  t3\n", ""))
         self.assertEqual(check.call_args.args[1:], ("C:/tools/tina.exe", 5))
@@ -136,14 +136,14 @@ class TinaCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch("petrinet.__main__.tina.dead_transitions") as check:
             output = Path(tmp) / "example.net"
             self.assertEqual(run_cli([
-                str(ROOT / "examples/agents/example.txt"), "--agentnet", "--emit-tina", str(output)
+                str(AGENT_NETS / "example.txt"), "--agentnet", "--emit-tina", str(output)
             ]), (0, "", ""))
             self.assertIn("tr {dukOp} {hjem1}*1 {hjem2}*1 -> {uni1}*1 {uni2}*1", output.read_text(encoding="utf-8"))
             check.assert_not_called()
 
     def test_default_tina_errors_are_reported_with_exit_two(self):
         with mock.patch("petrinet.__main__.tina.dead_transitions", side_effect=tina.TinaError("incomplete analysis")):
-            self.assertEqual(run_cli([str(ROOT / "examples/two_dead.txt")]),
+            self.assertEqual(run_cli([str(NETS / "two_dead.txt")]),
                              (2, "", "error: incomplete analysis\n"))
 
     def test_removed_backend_flags_and_conflicting_exports_are_rejected(self):
@@ -162,12 +162,12 @@ class TinaCliTests(unittest.TestCase):
 @unittest.skipUnless(TINA, "No bundled or installed Tina; set TINA_BIN to its executable")
 class RealTinaTests(unittest.TestCase):
     def test_cli_automatically_selects_a_binary(self):
-        self.assertEqual(run_cli([str(ROOT / "examples/two_dead.txt"), "--timeout", "15"]),
+        self.assertEqual(run_cli([str(NETS / "two_dead.txt"), "--timeout", "15"]),
                          (0, "Dead transitions:\n  t3\n  t4\n", ""))
 
     def test_cli_agent_models_and_export_work_without_backend_flags(self):
         for name in ["example.txt", "shop.txt"]:
-            path = ROOT / "examples/agents" / name
+            path = AGENT_NETS / name
             with self.subTest(name=name):
                 self.assertEqual(run_cli([str(path), "--agentnet", "--timeout", "15"]),
                                  (0, "No dead transitions.\n", ""))
@@ -188,8 +188,8 @@ class RealTinaTests(unittest.TestCase):
 
     def test_examples_agree_with_independent_builtin_exploration(self):
         # The producer/consumer example has an unbounded buffer; tested below.
-        nets = [load(ROOT / "examples" / name) for name in ["simple.txt", "two_dead.txt"]]
-        nets += [agentnet.convert(agentnet.load(path)).net for path in sorted((ROOT / "examples/agents").glob("*.txt"))]
+        nets = [load(NETS / name) for name in ["simple.txt", "two_dead.txt"]]
+        nets += [agentnet.convert(agentnet.load(path)).net for path in sorted(AGENT_NETS.glob("*.txt"))]
         nets += [agentnet.convert(agentnet.parse(text)).net for text in [INDEXED, PAIRS]]
         for i, net in enumerate(nets):
             with self.subTest(net=i):
@@ -205,7 +205,7 @@ class RealTinaTests(unittest.TestCase):
 
     def test_unbounded_is_an_error(self):
         nets = [parse("places: p\ntransitions: source\narcs: (source, p)"),
-                load(ROOT / "examples/producer_consumer.txt")]
+                load(NETS / "producer_consumer.txt")]
         for net in nets:
             with self.subTest(net=net), self.assertRaisesRegex(tina.TinaError, "unbounded"):
                 tina.dead_transitions(net, TINA, timeout=15)

@@ -3,15 +3,14 @@
 from collections import deque
 from copy import deepcopy
 from itertools import product
-import os
 import unittest
 
 from petrinet import Marking, Place
 from petrinet import explore, tina
 from petrinet.agentnet import VAR, ConversionError, convert, load, parse
+from tests import AGENT_NETS
 
 
-EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "examples", "agents")
 PAIRS = """agent: A
  places: p q
  transitions: move
@@ -104,7 +103,7 @@ def converted_graph(result):
 
 class ConversionTests(unittest.TestCase):
     def test_synchronized_example(self):
-        source = load(os.path.join(EXAMPLES, "example.txt"))
+        source = load(AGENT_NETS / "example.txt")
         result = convert(source)
         net = result.net
         self.assertEqual((len(net.places), len(net.transitions), len(net.arcs)), (4, 1, 4))
@@ -114,7 +113,7 @@ class ConversionTests(unittest.TestCase):
         self.assertTrue(net.is_final(net.fire(net.initial_marking, t)))
 
     def test_shop_uses_per_type_bounds_and_preserves_read_tokens(self):
-        source = load(os.path.join(EXAMPLES, "shop.txt"))
+        source = load(AGENT_NETS / "shop.txt")
         result = convert(source)
         net = result.net
         self.assertEqual((len(net.places), len(net.transitions), len(net.arcs)), (7, 12, 28))
@@ -209,7 +208,7 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual({o.global_transition.label for o in result.transition_origins.values()}, {"go", None})
 
     def test_reachable_graphs_match_direct_source_semantics(self):
-        sources = [parse(PAIRS), parse(INDEXED), load(os.path.join(EXAMPLES, "shop.txt")), parse(
+        sources = [parse(PAIRS), parse(INDEXED), load(AGENT_NETS / "shop.txt"), parse(
             "agent: A\n places: p q r s\n transitions: mix\n"
             " arcs: (p, mix, *) (mix, q, *) (r, mix) (mix, s)\n"
             " read: (q, mix)\n initial: p=2 q=1 r=1\n"

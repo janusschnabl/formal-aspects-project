@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from petrinet import Marking, Place, agentnet, tina
+from tests import AGENT_NETS
 from tests.test_dot_cli import run_cli
 
 
@@ -165,7 +166,7 @@ class AgentCompletionTests(unittest.TestCase):
             self.assertIn("  Resource\n    Completion not checked: no explicit final declarations.", stdout)
 
     def test_airport_can_finish_initially_but_every_type_can_lose_completion(self):
-        source = Path(__file__).resolve().parent.parent / "examples" / "agents" / "airport.txt"
+        source = AGENT_NETS / "airport.txt"
         result = self.verify(source.read_text(encoding="utf-8"))
         self.assertFalse(result["completion"]["option_to_complete"])
         self.assertEqual(result["agent_completion"], {
@@ -178,7 +179,7 @@ class AgentCompletionTests(unittest.TestCase):
         })
 
     def test_airport_totals_and_minimum_arrivals_apply_per_flight(self):
-        path = Path(__file__).resolve().parent.parent / "examples" / "agents" / "airport.txt"
+        path = AGENT_NETS / "airport.txt"
         net = agentnet.convert(agentnet.load(path)).net
         fixed = {Place("Available"): 2, Place("Departed[1]"): 1, Place("Departed[2]"): 1}
         for arrived1, missed1, arrived2, missed2, accepted in [

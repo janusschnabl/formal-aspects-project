@@ -19,6 +19,7 @@ from xml.etree import ElementTree as ET
 
 from petrinet import Marking, Place
 from petrinet import agentnet, tina
+from tests import AGENT_NETS
 from tests.ctl_reference import agent_deadlock_states, expected_verification, satisfying_states
 from tests.test_conversion import INDEXED, PAIRS
 
@@ -175,7 +176,7 @@ class ExhaustiveConstructionTests(unittest.TestCase):
     def test_every_conserved_marking_matches_independent_source_rule(self):
         cases = [("pairs", PAIRS), ("indices", INDEXED), ("read-output", READ_OUTPUT),
                  ("weighted", WEIGHTED), ("three-way", THREE_WAY), ("empty", ""),
-                 ("shop", (ROOT / "examples/agents/shop.txt").read_text())]
+                 ("shop", (AGENT_NETS / "shop.txt").read_text())]
         for population, clerk in product(range(4), range(2)):
             cases.append((f"mixed-p{population}-clerk{clerk}",
                           MIXED.replace("p=2 q=1 open=1", f"p={population} q=1 open={clerk}")))
@@ -296,7 +297,7 @@ class RealPipelineAuditTests(unittest.TestCase):
                                                 "final: p+s=2 s>=1 q+r=1 open=1")),
                  ("blocked", MIXED.replace("open=1", "open=0")),
                  ("unrestricted-finals", MIXED.replace("final: p=2 q=1 open=1", "unrestricted final: p=0\nfinal: s=2 r=1 away=1")),
-                 ("shop", (ROOT / "examples/agents/shop.txt").read_text())]
+                 ("shop", (AGENT_NETS / "shop.txt").read_text())]
         for name, text in cases:
             with self.subTest(case=name), tempfile.TemporaryDirectory(prefix="pipeline audit ") as tmp:
                 source_path = Path(tmp) / "source.txt"

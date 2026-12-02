@@ -124,6 +124,11 @@ reads the project's text formats, not exported Tina files.
 
 ## Tests
 
+File-based test models live in `tests/nets/`, with multi-agent models in
+`tests/nets/agents/`. The airport and swimming-club regression cases use the
+scenarios from commit `c9ace29` so their expected markings and witness paths
+stay reproducible as the public examples evolve.
+
 Run `python -m unittest discover -s tests -t .` after changing behaviour.
 The integration tests use real bundled tools; some diagram tests require
 Graphviz on PATH. Executable resolution and Linux permission restoration are

@@ -1,11 +1,10 @@
-import os
 import unittest
 
 from petrinet import InputArc, Marking, OutputArc, ParseError, PetriNet, PetriNetError, Place, Transition, parse
 from petrinet import explore, tina
+from tests import NETS
 
-HERE = os.path.dirname(__file__)
-EXAMPLE = os.path.join(HERE, "nets", "two_dead.txt")
+EXAMPLE = NETS / "two_dead.txt"
 
 
 def load_example() -> PetriNet:

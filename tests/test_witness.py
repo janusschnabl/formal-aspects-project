@@ -8,12 +8,10 @@ import unittest
 from unittest import mock
 
 from petrinet import InputArc, Marking, OutputArc, PetriNet, Place, Transition, agentnet, parse, tina
+from tests import AGENT_NETS
 from tests.ctl_reference import agent_deadlock_states, satisfying_states
 from tests.test_dot_cli import run_cli
 from tests.test_pipeline_semantics import reference_agent_finals, reference_graph, reference_is_final
-
-
-ROOT = Path(__file__).resolve().parent.parent
 
 
 class WitnessTests(unittest.TestCase):
@@ -85,7 +83,7 @@ class WitnessTests(unittest.TestCase):
     def test_all_three_scenarios_return_independently_validated_counterexamples(self):
         for name in ("airport", "swimming_club", "swimming_club_faulty"):
             with self.subTest(model=name):
-                source = agentnet.load(ROOT / "examples/agents" / f"{name}.txt")
+                source = agentnet.load(AGENT_NETS / f"{name}.txt")
                 conversion, report = self.verify(source)
                 self.assert_evidence(source, conversion, report)
                 keys = {(t["section"], t.get("agent"), t["property"]) for t in report["traces"]}
