@@ -132,13 +132,15 @@ class WellFormednessTests(unittest.TestCase):
     def test_two_variable_arcs(self):
         self.assertIn("variable arc", self.errors(" arcs: (a, t, *) (b, t, *) (t, c, *)")[0])
 
-    def test_no_incoming_arc(self):
-        self.assertIn("no incoming arc", self.errors(" read: (a, t)")[0])
+    def test_transition_without_ordinary_arcs(self):
+        for body in ("", " read: (a, t)"):
+            with self.subTest(body=body):
+                self.assertEqual(self.errors(body), [])
 
-    def test_sync_needs_only_one_incoming(self):
+    def test_read_only_synchronization(self):
         net = parse(
             "agent: A\n places: a\n transitions: t\n labels: t=go\n read: (a, t)\n"
-            "agent: B\n places: b c\n transitions: u\n labels: u=go\n arcs: (b, u) (u, c)\n"
+            "agent: B\n places: b\n transitions: u\n labels: u=go\n read: (b, u)\n"
         )
         self.assertEqual(net.well_formedness_errors(), [])
 

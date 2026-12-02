@@ -254,8 +254,13 @@ class ConversionTests(unittest.TestCase):
                 change(source)
                 with self.assertRaises(ConversionError):
                     convert(source)
-        with self.assertRaises(ConversionError):
-            convert(parse("agent: A\n places: p\n transitions: t\n read: (p, t)"))
+
+    def test_read_only_transition_preserves_its_enabling_token(self):
+        source = parse("agent: A\n places: p\n transitions: t\n read: (p, t)\n initial: p=1")
+        net = convert(source).net
+        transition, = net.transitions
+        self.assertFalse(net.is_enabled(Marking({}), transition))
+        self.assertEqual(net.fire(net.initial_marking, transition), net.initial_marking)
 
 
 if __name__ == "__main__":

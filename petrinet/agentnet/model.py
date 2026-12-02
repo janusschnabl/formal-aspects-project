@@ -140,7 +140,7 @@ class MultiAgentNet:
     # ---- well-formedness -------------------------------------------------
 
     def well_formedness_errors(self) -> list[str]:
-        """Violations of the well-formedness conditions; empty list = well-formed."""
+        """Check variable-arc pairing and fixed-weight balance per local transition."""
         errors = []
         for a in self.agents.values():
             for t in a.transitions:
@@ -158,9 +158,6 @@ class MultiAgentNet:
                     errors.append(
                         f"{a.name}.{t}: does not preserve agents (consumes {fixed_in}, produces {fixed_out})"
                     )
-        for g in self.global_transitions():
-            if not any(self.owner(t).preset(t) for t in g.transitions):
-                errors.append(f"global transition {g.name}: has no incoming arc, so it consumes nothing")
         return errors
 
     def is_well_formed(self) -> bool:

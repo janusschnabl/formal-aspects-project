@@ -1,53 +1,45 @@
 # Petri net conversion and verification
 
-Convert multi-agent models to standard Petri nets, draw both, and check dead
-transitions, deadlocks, and CTL properties.
+Convert a multi-agent process model to a standard Petri net and check which activities can fire, whether the process can get stuck, and whether it can finish. The project includes airport boarding and swimming club models, plus a faulty version of each.
 
-## Run
+## Run a model
 
-You need Python 3.10+ and, for SVG diagrams, Graphviz `dot` on PATH. No Python packages are
-required. Tina and Muse are bundled for Windows and Linux x86-64.
+Run the commands from the repository root with Python 3.10 or later. The project uses only the Python standard library. Tina and its verification tools are bundled for Windows x86-64 and Linux x86-64 (glibc 2.27+). For other platforms or a custom installation, see the [Tina setup notes](tools/tina/README.md).
 
-Run from the project root:
+Start by checking the included standard net for dead transitions.
 
 ```sh
-python -m petrinet examples/agents/airport.txt --agentnet --pipeline out/airport --timeout 60 --verbose
+python -m petrinet examples/two_dead.txt
 ```
 
-This draws the model, converts and checks it, then exports a copy with dead
-transitions removed. The source file stays unchanged.
-Remove `--verbose` for shorter terminal output; full traces remain in JSON.
-Add `--no-graphviz` to skip all diagrams and write just the two Tina nets and the JSON report.
+The checker lists `t3` and `t4`. No token can reach the input place for `t3`, and `t4` needs two tokens where only one can ever arrive.
 
-| Output | Contents |
-|---|---|
-| `out/airport-agent.svg` | Original agent model |
-| `out/airport.svg`, `out/airport.net` | Converted net |
-| `out/airport-pruned.svg`, `out/airport-pruned.net` | Net after removing dead transitions |
-| `out/airport-results.json` | Verification results and removed transitions |
-
-DOT sources are saved alongside the diagrams. Open the SVG files in a browser.
-
-For a standard Petri net, omit `--agentnet`:
+Run the full verification on the airport model with this command.
 
 ```sh
-python -m petrinet examples/two_dead.txt --pipeline out/two_dead --verbose
+python -m petrinet examples/agents/airport.txt --agentnet --pipeline out/airport --no-graphviz
 ```
 
-To run individual steps, replace `--pipeline out/airport` with:
+The airport model reports `Soundness: yes`. Every reachable marking still has a path to a final marking, even though a crew can keep retrying an inspection forever. The pipeline writes three files under `out/`.
 
-| Option | Action |
-|---|---|
-| `--raw-render out/airport` | Draw only the agent model; requires `--agentnet` |
-| `--render out/airport` | Convert and draw, without analysis |
-| `--emit out/airport.net` | Export only the Tina net |
-| No export option | Check only dead transitions, without diagrams |
+| File | Contents |
+| --- | --- |
+| `airport.net` | The converted Petri net in Tina format |
+| `airport-pruned.net` | A copy with transitions that can never fire removed |
+| `airport-results.json` | Verification results, removed transitions, and counterexample traces |
 
-Use `python -m petrinet --help` for all options. On Linux, use `python3` if needed.
+For diagrams, install Graphviz, put `dot` on your PATH, and omit `--no-graphviz`. The pipeline then also writes DOT and SVG files for the agent model, the converted net, and the pruned net. Add `--verbose` to print counterexample runs in the terminal. See [EXAMPLES.md](EXAMPLES.md) for all four case-study commands.
 
-## Input formats
+## Read the results
 
-A standard net lists places, transitions, arcs, and its initial marking:
+- **Deadlocks.** A deadlock is a reachable marking (distribution of tokens) where no transition can fire. The report checks separately whether any deadlock is outside the declared finals.
+- **Completion.** “A global final is reachable from every reachable marking” means finishing always remains possible. “Every run visits a global final” asks whether finishing is inevitable. This can fail when a loop lets a run postpone finishing forever. A visit at the start counts, and transitions can still fire after a visit.
+- **Agent soundness.** A model is sound when a global final always remains reachable, no unfinished agent type can become permanently unable to act, and every source activity can fire. An activity with several weight choices meets the source-activity requirement if at least one choice can fire. The report also checks completion for each agent type.
+- **Custom properties.** Each named CTL formula gets a yes/no result. A false property or an unsound model still counts as a completed check (exit code 0). Verification requires a bounded net. Input errors, timeouts, and failed checks return exit code 2.
+
+## Write an input file
+
+A standard net lists places, transitions, arcs, and initial token counts. Here `finish` moves the token from `ready` to `done`.
 
 ```text
 places: ready done
@@ -55,108 +47,11 @@ transitions: finish
 arcs: (ready, finish) (finish, done)
 initial: ready=1
 final: done=1
+ctl: always_can_finish = AG (EF IsFinal)
 ```
 
-Arcs have weight 1 unless a third value supplies the weight, e.g.
-`(ready, finish, 2)`. Unlisted places start with zero tokens.
-`#` starts a comment; lines without a keyword continue the previous section.
+Arc weights default to one. Use a third value such as `(ready, finish, 2)` for a weighted arc. Unlisted places start empty. A `final:` declaration requires all unlisted places to be empty too. Use `unrestricted final:` to let them vary. Multiple final declarations are alternatives. Without a final declaration, the pipeline skips global completion and agent soundness.
 
-Multi-agent models use one block per agent type:
+For multi-agent input, use one `agent:` block per type and pass `--agentnet`. Matching non-silent labels synchronize activities across types. Paired `*` arcs move a variable number of tokens, and `read:` arcs test for tokens without consuming them. The [airport input](examples/agents/airport.txt) shows all three with aircraft, crew, and passengers.
 
-```text
-agent: Customer
-  places: home queue done
-  transitions: enter buy
-  labels: buy=serve
-  arcs: (home, enter, *) (enter, queue, *)
-        (queue, buy) (buy, done)
-initial: home=3
-final: done=3
-```
-
-In agent models, an arc weight or initial count can also be `|T|` or `2*|T|`,
-the size of an index set (times 2), so it follows `index: T = ...` changes.
-Equal non-silent labels synchronize transitions across agents. Paired `*`
-arcs move a variable number of tokens. A `read: (place, transition)` arc
-requires a token without consuming it. Names are global.
-See [airport.txt](examples/agents/airport.txt) for indexed flights, shared crew,
-and synchronized aircraft and passenger activities.
-
-## Verification
-
-The pipeline reports:
-
-- **Dead transitions:** transitions that can never fire. These are removed.
-  With `--agentnet`, these are converted variants; a dead weight choice alone
-  does not make its source activity dead or the model unsound.
-- **Deadlocks:** whether any deadlock is reachable, and whether any is non-final.
-  A deadlock is a marking with no enabled transition.
-- **Completion:** whether a final remains reachable from every reachable marking,
-  and whether every execution eventually reaches a final.
-- **Agent soundness:** combines the option to complete, no per-type deadlocks,
-  and no dead source activities. See the [definition](agents/soundness.md).
-
-With `--agentnet`, each type reports whether its **local final** can be reached
-from the initial marking, remains reachable from every reachable marking, and
-is reached on every trace. The report shows the CTL formula for each check.
-For example, `AF LocalFinal` asks whether every run visits a local final at
-least once. The initial marking counts as a visit, and the run can continue
-afterward. Soundness requires a **global final** to remain
-reachable. A comparison contributes to a local final when all its places
-belong to that type. A type without such a comparison has no local final.
-See [how local finals become CTL checks](agents/completion.md) for a worked
-example, including the zero checks for omitted places.
-The pipeline also reports [per-type deadlocks](agents/deadlocks.md): unfinished
-types that can never participate again.
-
-A loop can prevent eventual completion even when an exit exists. Final
-markings do not stop firing.
-
-Built-in violations include counterexamples in the JSON `traces` list.
-Add `--verbose` (or `-v`) to print the full traces in the terminal too.
-A trace is a run to a bad marking, or a run followed by a cycle to repeat
-forever. Each step records the transition and resulting marking; agent steps
-also identify the source activity and chosen variable weights. An empty run
-starts at an already bad initial marking. Custom CTL results remain booleans.
-
-Both input formats accept comparisons on a place or a sum of places.
-
-```text
-final: crew_idle=2, missed + arrived = 3, arrived >= 1
-```
-
-Here 0, 1, or 2 passengers can miss the flight. The rest must arrive. Each
-split requires two idle crew and zero tokens at all unlisted places.
-Use `=`, `>=`, or `<=` with a nonnegative integer. All comparisons in one
-`final:` must hold together. Multiple declarations are alternatives.
-`unrestricted final:` uses the same comparisons and lets unlisted places vary.
-Without finals, completion is skipped and every deadlock counts as non-final.
-
-Add custom CTL properties as named, single-line formulas without semicolons:
-
-```text
-ctl: queue_capacity = AG (S.queue <= 3)
-ctl: only_final_deadlocks = AG (IsDeadlock => IsFinal)
-```
-
-`IsFinal` matches the declared finals; `IsDeadlock` means no transition is
-enabled. Place counts use `S.place`, or `S.{place[1]}` for indexed names.
-Temporal operators are `AG`, `AF`, `EG`, `EF`, `AX`, `EX`, `EU`, and `AU`;
-Boolean operators are `-`, `/\`, `\/`, and `=>`.
-
-## Tools and tests
-
-Analysis requires bounded nets. A false property is a verification result;
-unbounded nets, incomplete checks, and tool errors exit with code 2.
-`--timeout 60` limits dead-transition analysis and the combined property check,
-including traces, to 60 seconds each.
-
-Use `--tina PATH` or `TINA_BIN` for another Tina installation, with Muse,
-pathto, and ktzio beside it. Use `--graphviz PATH` to select Graphviz.
-See [bundled-tool notes](tools/tina/README.md) for platform details.
-
-Run the tests with:
-
-```sh
-python -m unittest discover -s tests -t .
-```
+Run `python -m petrinet --help` for export, rendering, and timeout options. Run the tests with `python -m unittest discover -s tests -t .`.
