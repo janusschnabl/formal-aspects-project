@@ -1,6 +1,8 @@
-# Petri net conversion and verification
+﻿# ChrisTina
 
-Convert a multi-agent process model to a standard Petri net and check which activities can fire, whether the process can get stuck, and whether it can finish. The project includes airport boarding and swimming club models, plus a faulty version of each.
+ChrisTina converts a multi-agent process model to a standard Petri net and checks which transitions can fire, whether the process can get stuck, and whether it can finish. The project includes airport boarding and swimming club models, plus a faulty version of each.
+
+ChrisTina is named after a local diamond maker and Tina, the underlying tool it uses for verification.
 
 ## Run a model
 
