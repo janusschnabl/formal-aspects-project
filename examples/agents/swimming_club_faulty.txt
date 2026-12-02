@@ -87,10 +87,10 @@ agent: Swimmers
         (InTeam[i], sw_move[i][j]) (sw_move[i][j], InTeam[j]) for i in T, j in T
 
 # Two instructors per team; n = 6 swimmers. Only the index line changes with |T|.
-initial: Plan=1, Available=2*|T|, Idle=6
+initial: Plan=1, Available=2*|T|, Idle=3
 
 # Same final as the sound version: season closed, instructors on vacation,
 # every swimmer in Quit or Finished; all other places (Left included) 0.
 final: SeasonClosed=1, Vacation >= 1
-       Quit + Finished = 6
+       Quit + Finished = 3
 

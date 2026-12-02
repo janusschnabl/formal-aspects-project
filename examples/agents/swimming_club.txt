@@ -25,7 +25,7 @@
 # instructors' is Vacation and the swimmers' are Finished and Quit.
 # close_season takes the 2 instructors from every TeamDone[i] to Vacation.
  
-index: T = 1..4
+index: T = 1..2
  
 agent: Admin
   places: Plan, Season, SeasonClosed
@@ -80,13 +80,13 @@ agent: Swimmers
         (InTeam[i], sw_quit_team[i]) (sw_quit_team[i], Quit) for i in T
         (InTeam[i], sw_move[i][j]) (sw_move[i][j], InTeam[j]) for i in T, j in T
  
-# Two instructors per team; n = 6 swimmers. Only the index line changes with |T|.
-initial: Plan=1, Available=2*|T|, Idle=6
+# Two instructors per team; n = 3 swimmers. Only the index line changes with |T|.
+initial: Plan=1, Available=2*|T|, Idle=3
  
 # Season closed, instructors on vacation, every swimmer in Quit or Finished.
 # 'final:' is exact, so all other places (Registered, InTeam[i], TeamDone[i], ...)
 # are 0. Instructors are conserved, so Vacation >= 1 means all 2|T| are there.
 final: SeasonClosed=1, Vacation >= 1
-       Quit + Finished = 6
+       Quit + Finished = 3
 
  
