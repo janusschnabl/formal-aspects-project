@@ -17,7 +17,7 @@
 # Transitions with the same label fire together:
 #   form_teams, close_season, cancel[i]: admin + instructors
 #   join_team[i]: admin + instructors + swimmers
-#   finish[i]:    admin + instructors + swimmers
+#   finish[i]:    instructors + swimmers
 #   train[i]:     instructors + swimmers
 #   mail[i], move[i][j]: admin + swimmers
 #
@@ -30,16 +30,16 @@ index: T = 1..2
 agent: Admin
   places: Plan, Season, SeasonClosed
   transitions: adm_form_teams, adm_close_season
-               adm_join_team[i], adm_mail[i], adm_finish[i], adm_cancel[i] for i in T
+               adm_join_team[i], adm_mail[i], adm_cancel[i] for i in T
                adm_move[i][j] for i in T, j in T
   labels: adm_form_teams=form_teams, adm_close_season=close_season
           adm_join_team[i]=join_team[i], adm_mail[i]=mail[i] for i in T
-          adm_finish[i]=finish[i], adm_cancel[i]=cancel[i] for i in T
+          adm_cancel[i]=cancel[i] for i in T
           adm_move[i][j]=move[i][j] for i in T, j in T
   arcs: (Plan, adm_form_teams) (adm_form_teams, Season)
         (Season, adm_close_season) (adm_close_season, SeasonClosed)
   read: (Season, adm_join_team[i]) (Season, adm_mail[i]) for i in T
-        (Season, adm_finish[i]) (Season, adm_cancel[i]) for i in T
+        (Season, adm_cancel[i]) for i in T
         (Season, adm_move[i][j]) for i in T, j in T
  
 agent: Instructors
