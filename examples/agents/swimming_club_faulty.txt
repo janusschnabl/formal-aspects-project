@@ -30,7 +30,7 @@
 # instructors' is Vacation and the swimmers' are Finished and Quit.
 # close_season takes the 2 instructors from every TeamDone[i] to Vacation.
 
-index: T = 1..4
+index: T = 1..2
 
 agent: Admin
   places: Plan, Season, SeasonClosed
@@ -90,7 +90,7 @@ agent: Swimmers
 initial: Plan=1, Available=2*|T|, Idle=6
 
 # Same final as the sound version: season closed, instructors on vacation,
-# every swimmer in Idle, Quit or Finished; all other places (Left included) 0.
+# every swimmer in Quit or Finished; all other places (Left included) 0.
 final: SeasonClosed=1, Vacation >= 1
-       Idle + Quit + Finished = 6
+       Quit + Finished = 6
 

@@ -83,10 +83,10 @@ agent: Swimmers
 # Two instructors per team; n = 6 swimmers. Only the index line changes with |T|.
 initial: Plan=1, Available=2*|T|, Idle=6
  
-# Season closed, instructors on vacation, every swimmer in Idle, Quit or Finished.
+# Season closed, instructors on vacation, every swimmer in Quit or Finished.
 # 'final:' is exact, so all other places (Registered, InTeam[i], TeamDone[i], ...)
 # are 0. Instructors are conserved, so Vacation >= 1 means all 2|T| are there.
 final: SeasonClosed=1, Vacation >= 1
-       Idle + Quit + Finished = 6
+       Quit + Finished = 6
 
  
