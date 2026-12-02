@@ -8,12 +8,6 @@ Run any command from the project root with Graphviz `dot` on your PATH. Each run
 python -m petrinet examples/agents/airport.txt --agentnet --pipeline out/airport
 ```
 
-## Faulty airport
-
-```sh
-python -m petrinet examples/agents/airport_faulty.txt --agentnet --pipeline out/airport_faulty
-```
-
 ## Swimming club
 
 ```sh
