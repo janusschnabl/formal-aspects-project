@@ -8,18 +8,18 @@ agent: Admin
   places: a_plan, a_season, season_end
   transitions: a_form_teams, a_close_season
                a_join_team_1, a_join_team_2, a_mail_1, a_mail_2
-               a_move_1, a_move_2, a_end_1, a_end_2
+               a_move_1, a_move_2, a_cancel_1, a_cancel_2
   labels: a_form_teams=form_teams, a_close_season=close_season
           a_join_team_1=join_team_1, a_join_team_2=join_team_2
           a_mail_1=mail_1, a_mail_2=mail_2
           a_move_1=move_1, a_move_2=move_2
-          a_end_1=end_1, a_end_2=end_2
+          a_cancel_1=cancel_1, a_cancel_2=cancel_2
   arcs: (a_plan, a_form_teams) (a_form_teams, a_season)
         (a_season, a_close_season) (a_close_season, season_end)
   read: (a_season, a_join_team_1) (a_season, a_join_team_2)
         (a_season, a_mail_1) (a_season, a_mail_2)
         (a_season, a_move_1) (a_season, a_move_2)
-        (a_season, a_end_1) (a_season, a_end_2)
+        (a_season, a_cancel_1) (a_season, a_cancel_2)
 
 # ---------------------------------------------------------------- Instructors
 agent: Instructor
@@ -27,17 +27,17 @@ agent: Instructor
           i_head_1, i_assist_1, i_done_1
           i_head_2, i_assist_2, i_done_2
   transitions: i_request_work, i_form_teams, i_close_season
-               i_train_1, i_join_team_1, i_end_1, i_finish_1
-               i_train_2, i_join_team_2, i_end_2, i_finish_2
+               i_train_1, i_join_team_1, i_cancel_1, i_finish_1
+               i_train_2, i_join_team_2, i_cancel_2, i_finish_2
   labels: i_request_work=request_work, i_form_teams=form_teams, i_close_season=close_season
-          i_train_1=train_1, i_join_team_1=join_team_1, i_end_1=end_1, i_finish_1=finish_1
-          i_train_2=train_2, i_join_team_2=join_team_2, i_end_2=end_2, i_finish_2=finish_2
+          i_train_1=train_1, i_join_team_1=join_team_1, i_cancel_1=cancel_1, i_finish_1=finish_1
+          i_train_2=train_2, i_join_team_2=join_team_2, i_cancel_2=cancel_2, i_finish_2=finish_2
   arcs: (i_available, i_request_work) (i_request_work, i_requested)
         (i_requested, i_form_teams, 4)
         (i_form_teams, i_head_1) (i_form_teams, i_assist_1)
         (i_form_teams, i_head_2) (i_form_teams, i_assist_2)
-        (i_head_1, i_end_1) (i_assist_1, i_end_1) (i_end_1, i_done_1, 2)
-        (i_head_2, i_end_2) (i_assist_2, i_end_2) (i_end_2, i_done_2, 2)
+        (i_head_1, i_cancel_1) (i_assist_1, i_cancel_1) (i_cancel_1, i_done_1, 2)
+        (i_head_2, i_cancel_2) (i_assist_2, i_cancel_2) (i_cancel_2, i_done_2, 2)
         (i_done_1, i_close_season, 2) (i_close_season, i_done_1, 2)
         (i_done_2, i_close_season, 2) (i_close_season, i_done_2, 2)
   read: (i_head_1, i_train_1) (i_assist_1, i_train_1)
